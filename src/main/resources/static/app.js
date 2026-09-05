@@ -48,7 +48,7 @@ function resizeInput() {
     characterCount.textContent = `${input.value.length} / 2000`;
 }
 
-function parseEvent(rawEvent, onMessage, onDone) {
+function parseEvent(rawEvent, onMessage, onDone, onError) {
     let eventName = "message";
     const dataLines = [];
 
@@ -70,13 +70,20 @@ function parseEvent(rawEvent, onMessage, onDone) {
     }
 
     const data = dataLines.join("\n");
-    const chunk = JSON.parse(data);
+    const payload = JSON.parse(data);
+
+    if (eventName === "error") {
+        onError(typeof payload === "string" ? payload : "流式请求失败");
+        return;
+    }
+
+    const chunk = payload;
     if (typeof chunk === "string") {
         onMessage(chunk);
     }
 }
 
-async function readEventStream(response, onMessage, onDone) {
+async function readEventStream(response, onMessage, onDone, onError) {
     if (!response.body) {
         throw new Error("浏览器不支持流式响应");
     }
@@ -94,13 +101,13 @@ async function readEventStream(response, onMessage, onDone) {
 
         for (const event of events) {
             if (event.trim()) {
-                parseEvent(event, onMessage, onDone);
+                parseEvent(event, onMessage, onDone, onError);
             }
         }
 
         if (done) {
             if (buffer.trim()) {
-                parseEvent(buffer, onMessage, onDone);
+                parseEvent(buffer, onMessage, onDone, onError);
             }
             break;
         }
@@ -161,6 +168,9 @@ form.addEventListener("submit", async event => {
                 },
                 () => {
                     receivedDone = true;
+                },
+                message => {
+                    throw new Error(message);
                 }
         );
 

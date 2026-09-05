@@ -1,5 +1,6 @@
 package com.hzagent.api;
 
+import com.hzagent.application.ChatModelException;
 import com.hzagent.application.ChatService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -47,6 +48,10 @@ public class ChatController {
                     }
                 });
                 outputStream.write("event:done\ndata:null\n\n".getBytes(StandardCharsets.UTF_8));
+                outputStream.flush();
+            }catch (ChatModelException exception) {
+                String errorEvent = "event:error\ndata:"+jsonMapper.writeValueAsString(exception.getMessage())+"\n\n";
+                outputStream.write(errorEvent.getBytes(StandardCharsets.UTF_8));
                 outputStream.flush();
             }catch (UncheckedIOException exception) {
                 throw exception.getCause();
