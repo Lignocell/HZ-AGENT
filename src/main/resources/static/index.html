@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#191a17">
+    <title>HZ Agent</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="app-shell">
+    <header class="app-header">
+        <div class="brand-mark" aria-hidden="true">HZ</div>
+        <div class="brand-copy">
+            <p class="eyebrow">LOCAL COMPANION</p>
+            <h1>HZ Agent</h1>
+        </div>
+        <div class="model-state">
+            <span class="state-dot" aria-hidden="true"></span>
+            <span>Qwen 3.5 · 本地</span>
+        </div>
+    </header>
+
+    <section id="conversation" class="conversation" aria-label="对话内容" aria-live="polite">
+        <article class="welcome-card">
+            <p class="message-label">HZ AGENT</p>
+            <h2>今天想聊些什么？</h2>
+            <p>所有推理都在你的电脑上完成。输入一条消息，回答会实时出现在这里。</p>
+        </article>
+    </section>
+
+    <section class="composer-panel" aria-label="发送消息">
+        <form id="chat-form" class="composer">
+            <label class="sr-only" for="message-input">输入消息</label>
+            <textarea
+                    id="message-input"
+                    name="message"
+                    rows="1"
+                    maxlength="2000"
+                    placeholder="输入消息，Enter 发送，Shift + Enter 换行"
+                    required
+            ></textarea>
+            <div class="composer-actions">
+                <span id="character-count" class="character-count">0 / 2000</span>
+                <button id="stop-button" class="button button-secondary" type="button" hidden>停止</button>
+                <button id="send-button" class="button button-primary" type="submit">发送</button>
+            </div>
+        </form>
+        <p id="request-status" class="request-status" role="status">本地模型已就绪</p>
+    </section>
+</main>
+
+<script src="/app.js" defer></script>
+</body>
+</html>
