@@ -40,6 +40,7 @@ public class ChatController {
             try {
                 chatService.streamChat(chatRequest.message(), chunk -> {
                     try {
+                        //序列化
                         String event = "data:" + jsonMapper.writeValueAsString(chunk) + "\n\n";
                         outputStream.write(event.getBytes(StandardCharsets.UTF_8));
                         outputStream.flush();

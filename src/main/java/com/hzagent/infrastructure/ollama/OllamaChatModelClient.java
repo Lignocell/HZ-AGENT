@@ -85,7 +85,8 @@ public class OllamaChatModelClient implements ChatModelClient {
                                 if (line.isBlank()) {
                                     continue;
                                 }
-                                //（需要解析的JSON，转换后的Java类型）
+                                //需要解析的JSON，把JSON转换为Java对象。
+                                //jsonMapper是Jackson提供的转换工具（反序列化）
                                 OllamaChatResponse chunk = jsonMapper.readValue(line, OllamaChatResponse.class);
 
                                 if (chunk.message() != null && chunk.message().content() != null && !chunk.message().content().isEmpty()) {
