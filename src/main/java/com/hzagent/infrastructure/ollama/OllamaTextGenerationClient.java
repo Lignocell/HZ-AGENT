@@ -15,6 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * 调用Ollama，把Java业务层发送的输入包转换成HTTP请求，并解析AI本身返回的回答。
+ */
+
 @Component
 public class OllamaTextGenerationClient implements TextGenerationClient {
     private final RestClient restClient;

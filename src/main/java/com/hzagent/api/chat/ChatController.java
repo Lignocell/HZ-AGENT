@@ -15,6 +15,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * 接收用户发送HTTP请求，将JSON按相应格式进行转换。
+ * 接收Service发送回的Content，返回给前端用户。
+ */
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {

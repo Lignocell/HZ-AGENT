@@ -16,17 +16,25 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+/**
+ * 将Controller收到的文字转换为AI接收的文字
+ * 接收AI返回的Result，取出content
+ */
 @Service
 public class ChatService {
+
     private final TextGenerationClient chatModelClient;
     //semaphore相当于令牌,用于并发控制
     private final Semaphore generationSlots = new Semaphore(1);
+
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
+
 
     public ChatService(TextGenerationClient chatModelClient) {
         this.chatModelClient = chatModelClient;
     }
 
+    //普通调用
     public String chat(String message) {
         ModelGenerationInput request = new ModelGenerationInput(
                 List.of(new ModelMessage("user", message)),
@@ -37,6 +45,7 @@ public class ChatService {
         return result.content();
     }
 
+    //流式调用
     public void streamChat(String message, Consumer<String> onChunk) {
         executeGeneration("stream", () -> {
             chatModelClient.streamMessage(message, onChunk);
@@ -44,6 +53,7 @@ public class ChatService {
         });
     }
 
+    //门禁执行方法
     private <T> T executeGeneration(String mode, Supplier<T> generation) {  //返回结果为T，适应流式返回值
         //每次调用生成一个编号
         String requestId = UUID.randomUUID().toString();
@@ -57,7 +67,7 @@ public class ChatService {
         try {
             T result = generation.get();
 
-            if (result instanceof ModelGenerationResult modelResult) {
+            if (result instanceof ModelGenerationResult modelResult) {  //判断result是否是ModelGenerationResult类
                 log.info(
                         "Model stats: requestId={}, model={}, finishReason={}, "
                                 + "inputTokens={}, outputTokens={}, generationDurationNanos={}",

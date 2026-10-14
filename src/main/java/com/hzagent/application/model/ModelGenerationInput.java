@@ -2,6 +2,9 @@ package com.hzagent.application.model;
 
 import java.util.List;
 
+/**
+ * 封装用户调用AI的信息，交给模型客户端（输入给模型）
+ */
 public record ModelGenerationInput(
         List<ModelMessage> messages,
         int contentWindows,  //模型上下文容量
