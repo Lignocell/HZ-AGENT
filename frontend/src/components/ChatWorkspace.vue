@@ -4,6 +4,7 @@ import type { ChatMessage } from '../types'
 import { preferences } from '../composables/usePreferences'
 import AppIcon from './AppIcon.vue'
 import MessageItem from './MessageItem.vue'
+import CompanionArt from './CompanionArt.vue'
 
 const props = defineProps<{ messages: ChatMessage[]; draft: string; activeId: number | null; title: string; loading: boolean; loadError: string; hasOlder: boolean; loadingOlder: boolean; generating: boolean; currentHere: boolean; stopping: boolean }>()
 const emit = defineEmits<{ 'update:draft': [value: string]; send: []; stop: []; older: []; refresh: []; create: []; clear: []; copyError: [] }>()
@@ -50,11 +51,10 @@ watch(() => props.loading, async (value, before) => { if (before && !value) { aw
       <div v-if="loading" class="chat-loading"><span class="spinner"></span><p>正在找回这段对话…</p></div>
       <div v-else-if="loadError" class="workspace-error"><AppIcon name="info" :size="30" /><h2>暂时无法读取这段对话</h2><p>{{ loadError }}</p><button class="button primary" @click="emit('refresh')">重新加载</button></div>
       <div v-else-if="!messages.length" class="welcome">
-        <div class="welcome-eyebrow"><span></span> A LITTLE SPACE, JUST FOR YOU</div>
-        <div class="welcome-flower" aria-hidden="true"><AppIcon name="spark" :size="53" /><span class="flower-orbit"></span></div>
+        <div class="welcome-signature"><CompanionArt /><span>A LITTLE SPACE, JUST FOR YOU</span></div>
         <h1>今天，有什么<span>想聊的？</span></h1>
         <p class="welcome-description">不必想好怎么开始。一个念头，一件小事，<br class="desktop-break" />或者只是想找人说说话，我都在这里。</p>
-        <div class="suggestion-grid"><button v-for="item in suggestions" :key="item.title" class="suggestion-card" @click="choose(item.prompt)"><AppIcon :name="item.icon" :size="22" /><strong>{{ item.title }}</strong><span>{{ item.label }}</span><AppIcon name="right" :size="15" /></button></div>
+        <div class="suggestion-grid"><button v-for="(item, index) in suggestions" :key="item.title" class="suggestion-card" @click="choose(item.prompt)"><span class="suggestion-index">0{{ index + 1 }}</span><AppIcon :name="item.icon" :size="22" /><strong>{{ item.title }}</strong><span class="suggestion-description">{{ item.label }}</span><AppIcon name="right" :size="15" /></button></div>
         <div class="welcome-footnote"><AppIcon name="shield" :size="13" />让对话自然发生，让重要的事被记住</div>
       </div>
       <div v-else class="message-list">

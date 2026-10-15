@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ChatMessage } from '../types'
 import AppIcon from './AppIcon.vue'
+import CompanionArt from './CompanionArt.vue'
 
 const props = defineProps<{ message: ChatMessage }>()
 const emit = defineEmits<{ copyError: [] }>()
@@ -26,7 +27,7 @@ async function copy() {
 
 <template>
   <article class="message" :class="[`message-${message.role}`, { 'message-incomplete': ['failed', 'interrupted'].includes(message.status) }]">
-    <div v-if="message.role !== 'user'" class="message-avatar"><AppIcon name="spark" :size="18" /></div>
+    <div v-if="message.role !== 'user'" class="message-avatar"><CompanionArt /></div>
     <div class="message-body">
       <div v-if="message.role !== 'user'" class="message-heading"><strong>HZ Agent</strong><span v-if="message.model">{{ message.model }}</span><span v-if="message.status === 'generating'" class="generating-label">{{ message.content ? '正在回复' : '正在思考' }}</span></div>
       <div class="message-content">

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Conversation, Page } from '../types'
 import AppIcon from './AppIcon.vue'
+import CompanionArt from './CompanionArt.vue'
 
 const props = defineProps<{ page: Page; activeId: number | null; conversations: Conversation[]; loading: boolean; error: string; more: boolean; open: boolean; generating: boolean; serviceConnected: boolean }>()
 const emit = defineEmits<{ navigate: [page: Page]; select: [id: number | null]; create: []; delete: [conversation: Conversation]; loadMore: []; retry: []; close: [] }>()
@@ -14,7 +15,7 @@ const navigation = [{ page: 'chat' as const, label: '对话空间', icon: 'chat'
   <div v-if="open" class="sidebar-scrim" @click="emit('close')"></div>
   <aside class="sidebar" :class="{ 'is-open': open }" aria-label="主导航">
     <a class="brand" href="#" @click.prevent="emit('select', null)">
-      <span class="brand-symbol"><AppIcon name="spark" :size="25" /></span>
+      <span class="brand-symbol"><CompanionArt /></span>
       <span><strong>HZ Agent<span class="brand-dot">.</span></strong><small>你的私人 AI 空间</small></span>
     </a>
     <button class="new-chat-button" @click="emit('create')"><AppIcon name="plus" :size="18" /><span>开启一段新对话</span><span class="new-chat-hint">＋</span></button>
@@ -36,6 +37,7 @@ const navigation = [{ page: 'chat' as const, label: '对话空间', icon: 'chat'
       <button v-if="more && !query && !error" class="load-more-conversations text-button" :disabled="loading" @click="emit('loadMore')">{{ loading ? '加载中…' : '加载更多对话' }}<AppIcon name="down" :size="14" /></button>
     </div>
     <div class="sidebar-bottom">
+      <div class="sidebar-editorial"><span>STAY A LITTLE LONGER</span><p>有些话，<br />可以慢慢说。</p><div class="editorial-doodle" aria-hidden="true"></div></div>
       <div class="private-note"><AppIcon name="shield" :size="16" /><span>属于你，也只属于你</span></div>
       <button class="settings-link" :class="{ selected: page === 'settings' }" @click="emit('navigate', 'settings')"><span class="user-avatar">H</span><span><strong>我的空间</strong><small>{{ generating ? '有一段回复正在生成' : '本地 · 单用户' }}</small></span><AppIcon name="settings" :size="19" /></button>
       <div class="connection-note"><span class="connection-dot" :class="{ online: serviceConnected }"></span>{{ serviceConnected ? 'Java 服务已连接' : '等待连接 Java 服务' }}<span>V1.0</span></div>

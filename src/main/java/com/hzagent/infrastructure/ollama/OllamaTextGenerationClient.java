@@ -58,7 +58,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
             if (response.error() != null && !response.error().isBlank()) {
                 throw new ModelInvocationException("Ollama 返回生成错误");
             }
-            if (!response.done()) {
+            if (!Boolean.TRUE.equals(response.done())) {  //当done为null时，通过这样也可以返回false，防止空指针异常
                 throw new ModelInvocationException("Ollama 未返回生成完成标识");
             }
             ModelMessage assistantMessage = response.message();
@@ -121,7 +121,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
                                     throw new ModelInvocationException("Ollama 返回生成错误");
                                 }
                                 ModelMessage assistantMessage = chunk.message();
-                                if (assistantMessage == null && !chunk.done()) {
+                                if (assistantMessage == null && !Boolean.TRUE.equals(chunk.done())) {
                                     throw new ModelInvocationException("Ollama流式事件缺少消息");
                                 }
                                 if (assistantMessage != null) {
@@ -141,7 +141,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
                                 }
 
 
-                                if (chunk.done()) {
+                                if (Boolean.TRUE.equals(chunk.done())) {
                                     String content = builder.toString();
                                     if (content.isBlank()) {
                                         throw new ModelInvocationException("Ollama未生成有效的回复内容");
@@ -175,7 +175,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
     private record OllamaChatResponseBody(
             String model,
             ModelMessage message,
-            boolean done,
+            Boolean done,  //Boolean可以保存null
             @JsonProperty("done_reason") String doneReason,
             @JsonProperty("prompt_eval_count") Long promptEvalCount,  //输入消耗Token数
             @JsonProperty("eval_count") Long evalCount,  //生成消耗Token数

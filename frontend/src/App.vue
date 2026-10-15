@@ -7,6 +7,7 @@ import ChatWorkspace from './components/ChatWorkspace.vue'
 import MemoryWorkspace from './components/MemoryWorkspace.vue'
 import SettingsWorkspace from './components/SettingsWorkspace.vue'
 import { useChat } from './composables/useChat'
+import { preferences } from './composables/usePreferences'
 import { ApiError, api, errorText } from './services/api'
 import type { Conversation, Notice, Page } from './types'
 
@@ -115,10 +116,11 @@ onBeforeUnmount(() => { listController?.abort(); window.removeEventListener('has
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'ambient-paused': !preferences.ambientMotion }">
+    <div class="ambient-canvas" aria-hidden="true"><i class="ambient-orb clay"></i><i class="ambient-orb sage"></i><i class="ambient-orb sand"></i><div class="paper-grain"></div></div>
     <Sidebar :page="page" :active-id="activeId" :conversations="conversations" :loading="listLoading" :error="listError" :more="listMore" :open="sidebarOpen" :generating="generating" :service-connected="connected" @navigate="navigate" @select="select" @create="openCreate" @delete="askDelete" @load-more="loadConversations(true)" @retry="loadConversations()" @close="sidebarOpen = false" />
     <main class="main-panel">
-      <header class="topbar"><button class="icon-button mobile-menu" aria-label="打开导航" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" /></button><div class="breadcrumbs"><span>陪伴空间</span><AppIcon name="chevron" :size="13" /><strong>{{ pageTitle }}</strong></div><div class="topbar-actions"><button v-if="generating && (page !== 'chat' || !currentHere)" class="generation-pill" @click="select(current!.conversationId)"><span class="spinner small"></span>返回生成中的对话</button><span class="local-badge"><span></span>本地空间</span><button v-if="page === 'chat' && activeId !== null" class="icon-button" :disabled="currentHere" aria-label="刷新当前会话历史" @click="chat.select(activeId, true)"><AppIcon name="refresh" :size="17" /></button></div></header>
+      <header class="topbar"><button class="icon-button mobile-menu" aria-label="打开导航" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" /></button><div class="breadcrumbs"><span>陪伴空间</span><AppIcon name="chevron" :size="13" /><strong>{{ pageTitle }}</strong></div><div class="topbar-actions"><button v-if="generating && (page !== 'chat' || !currentHere)" class="generation-pill" @click="select(current!.conversationId)"><span class="spinner small"></span>返回生成中的对话</button><span class="local-badge"><AppIcon name="shield" :size="13" />本地空间</span><button class="icon-button theme-button" :aria-label="preferences.theme === 'light' ? '切换夜读模式' : '切换暖纸模式'" @click="preferences.theme = preferences.theme === 'light' ? 'dark' : 'light'"><AppIcon :name="preferences.theme === 'light' ? 'moon' : 'sun'" :size="18" /></button><button v-if="page === 'chat' && activeId !== null" class="icon-button" :disabled="currentHere" aria-label="刷新当前会话历史" @click="chat.select(activeId, true)"><AppIcon name="refresh" :size="17" /></button></div></header>
       <div class="notice-region" aria-live="polite"><div class="toast-stack"><div v-for="notice in notices" :key="notice.id" class="toast" :class="notice.kind" :role="notice.kind === 'error' ? 'alert' : 'status'"><AppIcon :name="notice.kind === 'success' ? 'check' : 'info'" :size="17" /><span>{{ notice.message }}</span><button class="icon-button" aria-label="关闭提示" @click="notices = notices.filter(item => item.id !== notice.id)"><AppIcon name="close" :size="14" /></button></div></div></div>
       <ChatWorkspace v-show="page === 'chat'" v-model:draft="draft" :messages="messages" :active-id="activeId" :title="title" :loading="loading" :load-error="loadError" :has-older="activeId !== null && !!chat.hasOlder[String(activeId)]" :loading-older="loadingOlder" :generating="generating" :current-here="currentHere" :stopping="!!current?.stopping" @send="chat.send" @stop="chat.stop" @older="chat.older" @refresh="chat.select(activeId, true)" @create="openCreate" @clear="chat.clearTemporary" @copy-error="notify('浏览器未允许复制，请手动选择文字。', 'error')" />
       <MemoryWorkspace v-if="page === 'memories'" @notify="notify" />
