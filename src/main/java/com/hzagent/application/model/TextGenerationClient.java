@@ -6,5 +6,5 @@ public interface TextGenerationClient {
 
     ModelGenerationResult sendMessage(ModelGenerationInput request);
 
-    void streamMessage(String message, Consumer<String> onChunk);  //函数式接口 ，
+    ModelGenerationResult streamMessage(ModelGenerationInput request, Consumer<String> onChunk);  //函数式接口 ，
 }

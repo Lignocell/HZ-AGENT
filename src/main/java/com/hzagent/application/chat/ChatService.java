@@ -47,10 +47,12 @@ public class ChatService {
 
     //流式调用
     public void streamChat(String message, Consumer<String> onChunk) {
-        executeGeneration("stream", () -> {
-            chatModelClient.streamMessage(message, onChunk);
-            return null;
-        });
+        ModelGenerationInput request = new ModelGenerationInput(
+                List.of(new ModelMessage("user", message)),
+                4096,
+                512
+        );
+        executeGeneration("stream", () -> chatModelClient.streamMessage(request, onChunk));
     }
 
     //门禁执行方法

@@ -21,6 +21,9 @@ import java.util.function.Consumer;
 
 @Component
 public class OllamaTextGenerationClient implements TextGenerationClient {
+
+    private static final int MAX_REPLY_UTF8_BYTES = 60_000;
+
     private final RestClient restClient;
     private final OllamaProperties properties;
     private final JsonMapper jsonMapper;
@@ -79,26 +82,28 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
     }
 
     @Override
-    public void streamMessage(String message, Consumer<String> onChunk) {
+    public ModelGenerationResult streamMessage(ModelGenerationInput request, Consumer<String> onChunk) {
         try {
-            restClient.post()
+            return restClient.post()
                     .uri("/api/chat")
                     .contentType(MediaType.APPLICATION_JSON)  //请求格式
                     .accept(MediaType.APPLICATION_NDJSON)  //相应格式
                     .body(new OllamaChatRequestBody(
                             properties.model(),
-                            List.of(new ModelMessage("user", message)),
+                            request.messages(),
                             true,  //stream
                             false,
-                            new OllamaGenerationOptions(4096, 512)
+                            new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens())
                     ))
-                    .exchange((request, response) -> {
-                        if (response.getStatusCode().isError()) {
-                            throw new ModelInvocationException("Ollama 返回错误状态：" + response.getStatusCode());
+                    .exchange((httpRequest, httpResponse) -> {
+                        if (httpResponse.getStatusCode().isError()) {
+                            throw new ModelInvocationException("Ollama 返回错误状态：" + httpResponse.getStatusCode());
                         }
+                        StringBuilder builder = new StringBuilder();
+                        int builderBytes = 0;
                         try (BufferedReader reader = new BufferedReader(
                                 //原始字节流转UTF-8
-                                new InputStreamReader(response.getBody(), StandardCharsets.UTF_8)
+                                new InputStreamReader(httpResponse.getBody(), StandardCharsets.UTF_8)
                         )) {
                             String line;
                             while ((line = reader.readLine()) != null) {
@@ -109,15 +114,43 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
                                 //jsonMapper是Jackson提供的转换工具（反序列化）
                                 OllamaChatResponseBody chunk = jsonMapper.readValue(line, OllamaChatResponseBody.class);
 
-                                if (chunk.message() != null && chunk.message().content() != null && !chunk.message().content().isEmpty()) {
-                                    onChunk.accept(chunk.message().content());
+                                if (chunk == null) {
+                                    throw new ModelInvocationException("Ollama返回了空的流式事件");
                                 }
+                                if (chunk.error() != null && !chunk.error().isBlank()) {
+                                    throw new ModelInvocationException("Ollama 返回生成错误");
+                                }
+                                ModelMessage assistantMessage = chunk.message();
+                                if (assistantMessage == null && !chunk.done()) {
+                                    throw new ModelInvocationException("Ollama流式事件缺少消息");
+                                }
+                                if (assistantMessage != null) {
+                                    if (!"assistant".equals(assistantMessage.role())) {
+                                        throw new ModelInvocationException("Ollama返回了不支持的回复角色");
+                                    }
+
+                                    String content = assistantMessage.content();
+                                    if (!content.isEmpty()) {
+                                        builderBytes += content.getBytes(StandardCharsets.UTF_8).length;
+                                        if (builderBytes > MAX_REPLY_UTF8_BYTES) {
+                                            throw new ModelInvocationException("回复超过了最大长度，已停止读取");
+                                        }
+                                    }
+                                    builder.append(content);
+                                    onChunk.accept(content);
+                                }
+
+
                                 if (chunk.done()) {
-                                    break;
+                                    String content = builder.toString();
+                                    if (content.isBlank()) {
+                                        throw new ModelInvocationException("Ollama未生成有效的回复内容");
+                                    }
+                                    return toGenerationResult(chunk, content);
                                 }
                             }
                         }
-                        return null;
+                        throw new ModelInvocationException("Ollama流式相应提前结束，未收到done=true");
                     });
         } catch (RestClientException | JacksonException exception) {
             throw new ModelInvocationException("调用Ollama流式接口失败，模型：" + properties.model(), exception);
@@ -150,5 +183,18 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
             String error
 
     ) {
+    }
+
+    private ModelGenerationResult toGenerationResult(OllamaChatResponseBody response, String content) {
+        String finishReason = response.doneReason() == null || response.doneReason().isBlank() ? "unknown" : response.doneReason();
+        String model = response.model() == null || response.model().isBlank() ? properties.model() : response.model();
+        return new ModelGenerationResult(
+                content,
+                finishReason,
+                model,
+                response.promptEvalCount(),
+                response.evalCount(),
+                response.evalDuration()
+        );
     }
 }
