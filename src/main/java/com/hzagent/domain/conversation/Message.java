@@ -7,7 +7,7 @@ import org.springframework.data.relational.core.mapping.Table;
 import java.time.LocalDateTime;
 
 @Table("message")
-public record ConversationMessage(
+public record Message(
         @Id Long id,
         Long conversationId,
         String requestId,

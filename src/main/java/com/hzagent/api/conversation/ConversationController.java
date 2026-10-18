@@ -3,7 +3,7 @@ package com.hzagent.api.conversation;
 import com.hzagent.application.conversation.ConversationDeletionResult;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.domain.conversation.Conversation;
-import com.hzagent.domain.conversation.ConversationMessage;
+import com.hzagent.domain.conversation.Message;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -87,7 +87,7 @@ public class ConversationController {
             @Max(value = 100, message = "limit不能超过100")
             int limit
     ) {
-        List<ConversationMessage> messages = conversationService.listMessages(id, beforeSequence, limit)
+        List<Message> messages = conversationService.listMessages(id, beforeSequence, limit)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "会话不存在"));
 
         return messages.stream().map(message -> new ConversationMessageView(

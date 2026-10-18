@@ -15,8 +15,6 @@ public interface ConversationRepository extends CrudRepository<Conversation, Lon
     //列表查询
     List<Conversation> findByUserIdAndDeletedFalse(Long userId, Pageable page);
 
-
-    //删除会话用到的方法
     //查询当前用户会话
     @Query("select * from conversation where id = :id and user_id = :userId for update ")
     //悲观锁
@@ -38,4 +36,14 @@ public interface ConversationRepository extends CrudRepository<Conversation, Lon
 
     //查询属于当前用户、未删除的会话（给Message做用户权限校验）
     Optional<Conversation> findByIdAndUserIdAndDeletedFalse(Long id, Long userId);
+
+    //当正常回答时，为一轮回答预留两个位置
+    @Modifying
+    @Query("update conversation set next_sequence=next_sequence+2 , updated_at=utc_timestamp(6) " +  //6表示小数位数
+            "where id=:conversationId and user_id=:userId and deleted=false and next_sequence=:expectedSequence")
+    int advancedNextSequenceByTwo(
+            @Param("conversationId") Long conversationId,
+            @Param("userId") Long userId,
+            @Param("expectedSequence") Long expectedSequence
+    );
 }
