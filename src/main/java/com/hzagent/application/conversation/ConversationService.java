@@ -1,5 +1,6 @@
 package com.hzagent.application.conversation;
 
+import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.hzagent.application.conversation.GenerationRegistrationResult.Status;
 
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -19,6 +21,8 @@ import java.util.*;
 public class ConversationService {
 
     private static final long LOCAL_USER_ID = 1L;
+    // MySQL TEXT 列最多保存 65535 字节
+    private static final int MAX_CONTENT_UTF8_BYTES_LIMITED = 65_535;
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
@@ -83,6 +87,7 @@ public class ConversationService {
         return Optional.of(orderedMessages);
     }
 
+    //请求登记
     @Transactional
     public GenerationRegistrationResult registerGeneration(Long conversationId, UUID requestId, String message) {
         if (conversationId == null || conversationId <= 0 || requestId == null || message == null || message.isBlank() || message.length() > 2000) {
@@ -94,8 +99,7 @@ public class ConversationService {
             return new GenerationRegistrationResult(Status.NOT_FOUND, null, null);
         }
         //先检查是否存在相同请求
-        String requestKey = requestId.toString();
-        List<Message> existing = messageRepository.findByConversationIdAndRequestId(conversationId, requestKey);
+        List<Message> existing = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString());
         //先处理存在相同请求的问题
         if (!existing.isEmpty()) {
             Message existingUser = existing.stream()
@@ -128,7 +132,7 @@ public class ConversationService {
         Message userMessage = messageRepository.save(new Message(
                 null,
                 conversationId,
-                requestKey,
+                requestId.toString(),
                 userSequence,
                 "user",
                 message,
@@ -142,7 +146,7 @@ public class ConversationService {
         Message assistantMessage = messageRepository.save(new Message(
                 null,
                 conversationId,
-                requestKey,
+                requestId.toString(),
                 assistantSequence,
                 "assistant",
                 "",
@@ -155,6 +159,98 @@ public class ConversationService {
 
 
         return new GenerationRegistrationResult(Status.REGISTERED, userMessage, assistantMessage);
+    }
+
+    //AI生成完成后的数据库更新
+    @Transactional
+    public GenerationCompletionResult completeGeneration(Long conversationId, UUID requestId, ModelGenerationResult result) {
+        if (conversationId == null || conversationId <= 0 || requestId == null || result == null) {
+            throw new IllegalArgumentException("缺少生成参数");
+        }
+        String model = result.model();
+        String content = result.content();
+
+        if (content == null || content.isBlank() || content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_UTF8_BYTES_LIMITED
+                || model == null || model.isBlank() || model.length() > 100) {
+            throw new IllegalArgumentException("生成结果非法");
+        }
+        Optional<Conversation> owned = conversationRepository.findOwnedByIdForUpdate(conversationId, LOCAL_USER_ID);
+        if (owned.isEmpty() || owned.get().deleted()) {
+            return GenerationCompletionResult.NOT_FOUND;
+        }
+        Optional<Message> assistant = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString())
+                .stream()
+                .filter(item -> "assistant".equals(item.role()))
+                .findFirst();
+        if (assistant.isEmpty()) {
+            return GenerationCompletionResult.NOT_FOUND;
+        }
+        Message stored = assistant.get();
+        //检查同一次生成结果是否已经保存
+        if ("completed".equals(stored.status())) {
+            boolean sameResult = content.equals(stored.content()) && model.equals(stored.model());
+            return sameResult ? GenerationCompletionResult.ALREADY_COMPLETED : GenerationCompletionResult.STATE_CONFLICT;
+        }
+        // canceled、failed、interrupted 不能被覆盖。
+        if (!"generating".equals(stored.status())) {
+            return GenerationCompletionResult.STATE_CONFLICT;
+        }
+        //将ai消息更新到数据库
+        int updated = messageRepository.completeAssistantMessage(conversationId, requestId.toString(), content, model);
+        if (updated == 0) {
+            return GenerationCompletionResult.STATE_CONFLICT;
+        }
+        if (updated != 1) {
+            throw new IllegalStateException("AI消息更新异常");
+        }
+        //将ai生成后的时间更新到最新
+        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        if (timed != 1) {
+            throw new IllegalStateException("会话时间更新失败");
+        }
+        return GenerationCompletionResult.COMPLETED;
+    }
+
+    //如果失败，那么保存部分回答
+    @Transactional
+    public boolean failGeneration(Long conversationId, UUID requestId, String partialContent, String errorCode) {
+        if (conversationId == null || requestId == null || partialContent == null ||
+                partialContent.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_UTF8_BYTES_LIMITED || errorCode == null ||
+                !errorCode.matches("[A-Z][A-Z0-9_]{0,63}")) {
+            throw new IllegalArgumentException("保存生成失败的参数不合法");
+        }
+        Optional<Conversation> owned = conversationRepository.findOwnedByIdForUpdate(conversationId, LOCAL_USER_ID);
+        if (owned.isEmpty() || owned.get().deleted()) {
+            return false;
+        }
+        Optional<Message> assistant = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString())
+                .stream()
+                .filter(item -> "assistant".equals(item.role()))
+                .findFirst();
+        if (assistant.isEmpty()) {
+            return false;
+        }
+        Message stored = assistant.get();
+        //如果状态同样是failed，比较是否是同一份内容
+        if ("failed".equals(stored.status())) {
+            return partialContent.equals(stored.content()) && errorCode.equals(stored.errorCode());
+        }
+        //如果状态是completed，那么就不允许执行
+        if (!"generating".equals(stored.status())) {
+            return false;
+        }
+        int updated = messageRepository.failedAssistantMessage(partialContent, errorCode, conversationId, requestId.toString());
+        if (updated == 0) {
+            return false;
+        }
+        if (updated != 1) {
+            throw new IllegalStateException("生成失败保存的部分内容参数异常");
+        }
+        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        if (timed != 1) {
+            throw new IllegalStateException("会话时间更新失败");
+        }
+        return true;
     }
 }
 

@@ -46,4 +46,12 @@ public interface ConversationRepository extends CrudRepository<Conversation, Lon
             @Param("userId") Long userId,
             @Param("expectedSequence") Long expectedSequence
     );
+
+    //AI生成完成后更新时间
+    @Modifying
+    @Query("update conversation set updated_at=utc_timestamp(6) where id=:conversationId and user_id=:userId and deleted=false")
+    int updateTimeAt(
+            @Param("conversationId") Long conversationId,
+            @Param("userId") Long userId
+    );
 }

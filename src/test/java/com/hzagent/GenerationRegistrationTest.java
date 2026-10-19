@@ -1,14 +1,18 @@
 package com.hzagent;
 
 import com.hzagent.application.conversation.ConversationService;
+import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult.Status;
+import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
+import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -28,8 +32,12 @@ class GenerationRegistrationTest {
     @Autowired
     private MessageRepository messageRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void registersUserAndAssistantMessages() {
+
         Conversation conversation = createConversation();
         UUID requestId = UUID.randomUUID();
 
@@ -154,5 +162,188 @@ class GenerationRegistrationTest {
                 .orElseThrow();
 
         assertEquals(Long.valueOf(3), stored.nextSequence());
+    }
+
+    @Test
+    void completesAndProtectsStoredReply() {
+        Conversation conversation = createConversation();
+        UUID requestId = UUID.randomUUID();
+
+        GenerationRegistrationResult registration =
+                conversationService.registerGeneration(
+                        conversation.id(), requestId, "你好"
+                );
+
+        ModelGenerationResult generated = new ModelGenerationResult(
+                "你好，有什么可以帮你？",
+                "stop",
+                "test-model",
+                10L,
+                8L,
+                1_000_000L
+        );
+
+        assertEquals(
+                GenerationCompletionResult.COMPLETED,
+                conversationService.completeGeneration(
+                        conversation.id(), requestId, generated
+                )
+        );
+
+        Long assistantId = registration.assistantMessage().id();
+        Message saved = messageRepository.findById(assistantId).orElseThrow();
+
+        assertEquals("completed", saved.status());
+        assertEquals(generated.content(), saved.content());
+        assertEquals(generated.model(), saved.model());
+        assertNotNull(saved.completedAt());
+
+        // 相同结果再次保存，应识别为已经完成。
+        assertEquals(
+                GenerationCompletionResult.ALREADY_COMPLETED,
+                conversationService.completeGeneration(
+                        conversation.id(), requestId, generated
+                )
+        );
+
+        Message afterRetry = messageRepository
+                .findById(assistantId)
+                .orElseThrow();
+
+        assertEquals(saved.completedAt(), afterRetry.completedAt());
+
+        // 同一请求换成另一份结果，不得覆盖原回答。
+        ModelGenerationResult different = new ModelGenerationResult(
+                "另一份回答",
+                "stop",
+                "test-model",
+                10L,
+                5L,
+                1_000_000L
+        );
+
+        assertEquals(
+                GenerationCompletionResult.STATE_CONFLICT,
+                conversationService.completeGeneration(
+                        conversation.id(), requestId, different
+                )
+        );
+
+        Message unchanged = messageRepository
+                .findById(assistantId)
+                .orElseThrow();
+
+        assertEquals(generated.content(), unchanged.content());
+        assertOnlyOnePairStored(conversation.id(), requestId);
+    }
+
+    @Test
+    void doesNotOverwriteCancelledReply() {
+        Conversation conversation = createConversation();
+        UUID requestId = UUID.randomUUID();
+
+        GenerationRegistrationResult registration =
+                conversationService.registerGeneration(
+                        conversation.id(), requestId, "你好"
+                );
+
+        Long assistantId = registration.assistantMessage().id();
+
+        // 准备场景：这条回复已经被取消，并保存了部分正文。
+        jdbcTemplate.update(
+                """
+                        update message
+                        set status = 'cancelled',
+                            content = ?,
+                            completed_at = utc_timestamp(6)
+                        where id = ?
+                        """,
+                "已收到的部分回复",
+                assistantId
+        );
+
+        ModelGenerationResult lateResult = new ModelGenerationResult(
+                "迟到的完整回复",
+                "stop",
+                "test-model",
+                10L,
+                5L,
+                1_000_000L
+        );
+
+        assertEquals(
+                GenerationCompletionResult.STATE_CONFLICT,
+                conversationService.completeGeneration(
+                        conversation.id(), requestId, lateResult
+                )
+        );
+
+        Message stored = messageRepository
+                .findById(assistantId)
+                .orElseThrow();
+
+        assertEquals("cancelled", stored.status());
+        assertEquals("已收到的部分回复", stored.content());
+        assertOnlyOnePairStored(conversation.id(), requestId);
+    }
+
+    @Test
+    void savesPartialReplyOnFailureAndAllowsNextRequest() {
+        Conversation conversation = createConversation();
+        UUID requestId = UUID.randomUUID();
+
+        GenerationRegistrationResult registration =
+                conversationService.registerGeneration(
+                        conversation.id(), requestId, "介绍一下 Java"
+                );
+
+        assertTrue(conversationService.failGeneration(
+                conversation.id(),
+                requestId,
+                "Java 是一种",
+                "MODEL_STREAM_FAILED"
+        ));
+
+        Message stored = messageRepository
+                .findById(registration.assistantMessage().id())
+                .orElseThrow();
+
+        assertEquals("failed", stored.status());
+        assertEquals("Java 是一种", stored.content());
+        assertEquals("MODEL_STREAM_FAILED", stored.errorCode());
+        assertNotNull(stored.completedAt());
+
+        // 重复保存相同失败结果，应当成功。
+        assertTrue(conversationService.failGeneration(
+                conversation.id(),
+                requestId,
+                "Java 是一种",
+                "MODEL_STREAM_FAILED"
+        ));
+
+        // 迟到的完整回答不能覆盖失败状态。
+        ModelGenerationResult lateResult = new ModelGenerationResult(
+                "迟到的完整回答",
+                "stop",
+                "test-model",
+                10L,
+                5L,
+                1_000_000L
+        );
+
+        assertEquals(
+                GenerationCompletionResult.STATE_CONFLICT,
+                conversationService.completeGeneration(
+                        conversation.id(), requestId, lateResult
+                )
+        );
+
+        // 失败状态不再占用会话，下一条请求可以登记。
+        assertEquals(
+                Status.REGISTERED,
+                conversationService.registerGeneration(
+                        conversation.id(), UUID.randomUUID(), "下一个问题"
+                ).status()
+        );
     }
 }
