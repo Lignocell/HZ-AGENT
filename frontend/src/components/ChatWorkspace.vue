@@ -26,8 +26,15 @@ function toBottom() { if (viewport.value) viewport.value.scrollTop = viewport.va
 function followReply() { if (nearBottom.value && preferences.autoScroll) nextTick(toBottom) }
 function onScroll() { const node = viewport.value; if (node) nearBottom.value = node.scrollHeight - node.scrollTop - node.clientHeight < 100 }
 function choose(prompt: string) { emit('update:draft', prompt); nextTick(() => input.value?.focus()) }
+function submit() {
+  if (!canSend.value) return
+  // 主动发送表示回到当前轮；它与阅读旧消息时不被新片段拉回底部是两种意图。
+  nearBottom.value = true
+  emit('send')
+  nextTick(toBottom)
+}
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && preferences.enterToSend) { event.preventDefault(); if (canSend.value) emit('send') }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && preferences.enterToSend) { event.preventDefault(); submit() }
 }
 async function older() {
   const node = viewport.value
@@ -67,7 +74,7 @@ watch(() => props.loading, async (value, before) => { if (before && !value) { aw
     <div class="composer-area">
       <button v-if="!nearBottom && messages.length" class="latest-button" @click="toBottom"><AppIcon name="down" :size="16" />回到最新消息</button>
       <div v-if="generating && !currentHere" class="composer-context"><span class="spinner small"></span>另一段对话正在生成回复，请稍等。</div>
-      <form class="composer" @submit.prevent="canSend && emit('send')">
+      <form class="composer" @submit.prevent="submit">
         <label class="sr-only" for="chat-input">输入消息</label>
         <textarea id="chat-input" ref="input" :value="draft" rows="1" maxlength="2000" placeholder="把想说的话，写在这里…" :disabled="loading || !!loadError" @input="emit('update:draft', ($event.target as HTMLTextAreaElement).value)" @keydown="onKey"></textarea>
         <div class="composer-toolbar"><div class="composer-mode"><AppIcon :name="activeId === null ? 'sun' : 'chat'" :size="15" /><span>{{ activeId === null ? '临时对话' : '会话对话' }}</span><span class="composer-mode-divider"></span><span>本地 AI</span></div><span class="character-count" :class="{ 'near-limit': draft.length > 1800 }">{{ draft.length }}<span> / 2000</span></span><button v-if="currentHere" class="send-button stop-button" type="button" :disabled="stopping" :aria-label="stopping ? '正在停止' : '停止生成'" @click="emit('stop')"><span v-if="stopping" class="spinner small"></span><AppIcon v-else name="stop" :size="16" /></button><button v-else class="send-button" type="submit" :disabled="!canSend" aria-label="发送消息"><AppIcon name="arrow" :size="20" /></button></div>
