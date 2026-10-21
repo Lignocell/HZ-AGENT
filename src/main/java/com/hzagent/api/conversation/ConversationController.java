@@ -146,16 +146,17 @@ public class ConversationController {
                         registration -> sendEventUnchecked(
                                 outputStream,
                                 StreamEventType.ACCEPTED,
-                                new StreamAccepted(input.requestId(), registration.userMessage().id(), registration.assistantMessage().id())
+                                new StreamAccepted(input.requestId(), registration.userMessage().id(), registration.assistantMessage().id()),
+                                response
                         ),
                         //onChunk
-                        chunk -> sendEventUnchecked(outputStream, StreamEventType.DELTA, new StreamDelta(input.requestId(), chunk))
+                        chunk -> sendEventUnchecked(outputStream, StreamEventType.DELTA, new StreamDelta(input.requestId(), chunk),response)
                 );
                 //方法成功返回
                 sendEvent(outputStream, StreamEventType.DONE, new StreamDone(
                         input.requestId(),
                         "completed",
-                        new StreamStats(result.inputTokens(), result.outputTokens(), result.finishReason())));
+                        new StreamStats(result.inputTokens(), result.outputTokens(), result.finishReason())),response);
             } catch (ConversationGenerationException exception) {  //对话业务没有完成
                 //网页写入失败异常
                 IOException writeFailure = findWriteFailure(exception);
@@ -175,16 +176,16 @@ public class ConversationController {
     }
 
     //将事件组装成SSE流式正文
-    private void sendEvent(OutputStream outputStream, StreamEventType eventName, Object data) throws IOException {
+    private void sendEvent(OutputStream outputStream, StreamEventType eventName, Object data,HttpServletResponse response) throws IOException {
         String event = "event:" + eventName.eventName() + "\ndata:" + jsonMapper.writeValueAsString(data) + "\n\n";
         outputStream.write(event.getBytes(StandardCharsets.UTF_8));
-        outputStream.flush();
+        response.flushBuffer();
     }
 
     //包装sendEvent（处理异常）
-    private void sendEventUnchecked(OutputStream outputStream, StreamEventType evenName, Object data) {
+    private void sendEventUnchecked(OutputStream outputStream, StreamEventType evenName, Object data,HttpServletResponse response){
         try {
-            sendEvent(outputStream, evenName, data);
+            sendEvent(outputStream, evenName, data, response);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -193,7 +194,7 @@ public class ConversationController {
     private void writeError(HttpServletResponse response, OutputStream outputStream, HttpStatus status, StreamError error) throws IOException {
         //已经开始输出，使用SSE表达失败。
         if (response.isCommitted()) {  //判断还能不能修改HTTP状态
-            sendEvent(outputStream, StreamEventType.ERROR, error);
+            sendEvent(outputStream, StreamEventType.ERROR, error,response);
             return;
         }
         //正文尚未输出，可以返回正常的HTTP响应。
