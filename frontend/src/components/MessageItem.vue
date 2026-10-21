@@ -1,23 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ChatMessage } from '../types'
+import { useMessageReveal } from '../composables/useMessageReveal'
 import AppIcon from './AppIcon.vue'
 import CompanionArt from './CompanionArt.vue'
+import MarkdownContent from './MarkdownContent.vue'
 
 const props = defineProps<{ message: ChatMessage }>()
-const emit = defineEmits<{ copyError: [] }>()
+const emit = defineEmits<{ copyError: []; reveal: [] }>()
 const copied = ref(false)
 const showDetails = ref(false)
+const { text: displayContent, revealing } = useMessageReveal(() => props.message)
+const showCaret = computed(() => props.message.role === 'assistant' && (props.message.status === 'generating' || revealing.value))
+const outputLimited = computed(() => props.message.role === 'assistant' && props.message.status === 'completed' && props.message.stats?.finishReason === 'length')
+watch(displayContent, () => emit('reveal'))
 const labels: Record<string, string> = { generating: '正在生成', completed: '已完成', cancelled: '已取消', failed: '生成失败', interrupted: '已中断' }
-const blocks = computed(() => {
-  // 不接受模型 HTML；代码围栏只渲染为纯文本，避免把模型输出当可执行网页。
-  const segments = props.message.content.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/g).filter(Boolean)
-  return segments.map(text => {
-    if (!text.startsWith('```')) return { code: false, language: '', text }
-    const newline = text.indexOf('\n')
-    return { code: true, language: text.slice(3, newline).trim(), text: text.slice(newline + 1).replace(/```$/, '') }
-  })
-})
 const formatMs = (ms?: number) => ms === undefined ? '未提供' : `${(ms / 1000).toFixed(2)} 秒`
 async function copy() {
   try { await navigator.clipboard.writeText(props.message.content); copied.value = true; setTimeout(() => { copied.value = false }, 1800) }
@@ -29,16 +26,18 @@ async function copy() {
   <article class="message" :class="[`message-${message.role}`, { 'message-incomplete': ['failed', 'interrupted'].includes(message.status) }]">
     <div v-if="message.role !== 'user'" class="message-avatar"><CompanionArt /></div>
     <div class="message-body">
-      <div v-if="message.role !== 'user'" class="message-heading"><strong>HZ Agent</strong><span v-if="message.model">{{ message.model }}</span><span v-if="message.status === 'generating'" class="generating-label">{{ message.content ? '正在回复' : '正在思考' }}</span></div>
+      <div v-if="message.role !== 'user'" class="message-heading"><strong>HZ Agent</strong><span v-if="message.model">{{ message.model }}</span><span v-if="message.status === 'generating'" class="generating-label">{{ displayContent ? '正在回复' : '正在思考' }}</span><span v-else-if="revealing" class="generating-label">正在显示</span></div>
       <div class="message-content">
-        <template v-for="(block, index) in blocks" :key="index"><div v-if="block.code" class="code-block"><span class="code-language">{{ block.language || '代码' }}</span><pre><code>{{ block.text }}</code></pre></div><p v-else>{{ block.text }}</p></template>
-        <span v-if="message.status === 'generating' && !message.content" class="typing-dots" aria-label="等待回复"><i></i><i></i><i></i></span>
-        <span v-else-if="message.status === 'generating'" class="typing-caret" aria-hidden="true"></span>
-        <p v-if="!message.content && message.status !== 'generating'" class="empty-message">{{ message.role === 'assistant' ? '没有收到回复内容' : '空消息' }}</p>
+        <MarkdownContent v-if="message.role === 'assistant'" :content="displayContent" :show-caret="showCaret && !!displayContent" />
+        <p v-else>{{ displayContent }}</p>
+        <span v-if="message.status === 'generating' && !displayContent" class="typing-dots" aria-label="等待回复"><i></i><i></i><i></i></span>
+        <span v-else-if="showCaret && !displayContent" class="typing-caret" aria-hidden="true"></span>
+        <p v-if="!displayContent && !showCaret" class="empty-message">{{ message.role === 'assistant' ? '没有收到回复内容' : '空消息' }}</p>
       </div>
       <p v-if="message.notice" class="message-notice"><AppIcon name="info" :size="14" />{{ message.notice }}</p>
+      <p v-if="outputLimited" class="message-notice" role="status"><AppIcon name="info" :size="14" />已达到单次输出上限，内容可能未写完。可缩小问题范围，或提高后端输出上限后重新提问。</p>
       <div v-if="message.role === 'assistant' && message.status !== 'generating'" class="message-footer">
-        <span class="message-state" :class="{ warning: message.status !== 'completed' }">{{ labels[message.status] || message.status }}</span>
+        <span class="message-state" :class="{ warning: message.status !== 'completed' || outputLimited }">{{ outputLimited ? '已结束' : labels[message.status] || message.status }}</span>
         <span v-if="message.saveState === 'unsaved'" class="save-warning">未保存</span><span v-else-if="message.saveState === 'unknown'" class="save-warning">保存状态待确认</span><span v-else-if="message.saveState === 'temporary'">仅本次打开可见</span>
         <button v-if="message.content" class="icon-button" :aria-label="copied ? '已复制' : '复制回复'" @click="copy"><AppIcon :name="copied ? 'check' : 'copy'" :size="15" /></button>
         <button class="text-button details-button" :aria-expanded="showDetails" @click="showDetails = !showDetails">详情<AppIcon name="down" :size="12" /></button>

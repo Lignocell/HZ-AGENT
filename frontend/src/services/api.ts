@@ -1,22 +1,34 @@
 import type { ChatMessage, Conversation, Memory, MemoryInput, MemoryTask } from '../types'
 
 export class ApiError extends Error {
-  constructor(message: string, public status = 0, public code?: string) {
+  status: number
+  code?: string
+  saved?: boolean | null
+
+  constructor(message: string, status = 0, code?: string, saved?: boolean | null) {
     super(message)
     this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.saved = saved
   }
 }
 
 export async function responseError(response: Response): Promise<ApiError> {
   let message = response.status === 429 ? '模型正在忙，请稍后再试。' : response.status >= 500 ? `服务暂时不可用（${response.status}），请检查 Java 服务。` : `请求失败（${response.status}）`
   let code: string | undefined
+  let saved: boolean | null | undefined
   try {
     const data = await response.json()
-    const detail = data.message || data.detail || data.error
-    if (typeof detail === 'string' && detail.length < 400) message = detail
-    code = data.code || data.errorCode
+    if (data !== null && typeof data === 'object') {
+      const detail = data.message || data.detail || data.error
+      if (typeof detail === 'string' && detail.length < 400) message = detail
+      const errorCode = data.code || data.errorCode
+      if (typeof errorCode === 'string') code = errorCode
+      if (typeof data.saved === 'boolean' || data.saved === null) saved = data.saved
+    }
   } catch { /* 非 JSON 错误仅显示状态码，不把 HTML 或堆栈送进页面。 */ }
-  return new ApiError(message, response.status, code)
+  return new ApiError(message, response.status, code, saved)
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {

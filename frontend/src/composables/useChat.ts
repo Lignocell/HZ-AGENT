@@ -151,7 +151,7 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
     const requestId = crypto.randomUUID()
     const temporary = id === null
     const user = reactive<ChatMessage>({ id: `user-${requestId}`, requestId, role: 'user', content: text, status: 'completed', saveState: temporary ? 'temporary' : 'pending', createdAt: new Date().toISOString() })
-    const assistant = reactive<ChatMessage>({ id: `assistant-${requestId}`, requestId, role: 'assistant', content: '', status: 'generating', saveState: temporary ? 'temporary' : 'pending' })
+    const assistant = reactive<ChatMessage>({ id: `assistant-${requestId}`, requestId, role: 'assistant', content: '', status: 'generating', saveState: temporary ? 'temporary' : 'pending', animate: true })
     cache[key(id)] ||= []
     cache[key(id)].push(user, assistant)
     draft.value = ''
@@ -168,9 +168,11 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
         signal: generation.controller.signal,
       })
       if (!response.ok) {
-        generation.definitelyRejected = [400, 404, 405, 409, 413, 422, 429, 501].includes(response.status)
         const error = await responseError(response)
-        if (!temporary && missingEndpoint(error)) throw new ApiError('会话生成接口尚未接入，或会话已不存在。可先使用“临时对话”测试现有模型链路。', error.status)
+        // 服务端明确给出的保存结果优先；null 不能被 HTTP 状态推断成“未保存”。
+        generation.definitelyRejected = error.saved === false
+          || (error.saved === undefined && [400, 404, 405, 409, 413, 422, 429, 501].includes(response.status))
+        if (!temporary && missingEndpoint(error) && !error.code) throw new ApiError('会话生成地址不可用，请确认 Java 已重启且该会话仍然存在。', error.status, undefined, error.saved)
         throw error
       }
       await readStream(response, event => processEvent(generation, event))
@@ -178,14 +180,19 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
     } catch (error) {
       if (!generation.terminal) {
         const aborted = generation.controller.signal.aborted
-        assistant.status = generation.stopping ? 'cancelled' : aborted ? 'interrupted' : 'failed'
-        assistant.saveState = temporary ? 'temporary' : generation.definitelyRejected ? 'unsaved' : 'unknown'
+        const saved = error instanceof ApiError ? error.saved : undefined
+        // 中断网页读取或提交取消请求，都不等于收到了 cancelled 终态。
+        assistant.status = generation.stopping || aborted ? 'interrupted' : 'failed'
+        assistant.errorCode = error instanceof ApiError ? error.code : undefined
+        assistant.saveState = temporary ? 'temporary' : saved === true ? 'saved' : saved === false ? 'unsaved' : saved === null ? 'unknown' : generation.definitelyRejected ? 'unsaved' : 'unknown'
         assistant.notice = generation.stopping
           ? temporary ? '已停止接收回复；旧接口无法确认上游推理是否已停止。' : generation.cancelSubmitted ? '停止请求已提交。请刷新历史确认最终状态与部分回复是否保存。' : '已停止接收，但取消请求未确认成功。请查询历史确认状态。'
           : aborted ? '页面等待已超时，无法确认上游状态。请查询历史后再操作。' : errorText(error)
-        if (!generation.accepted && !temporary) user.saveState = generation.definitelyRejected ? 'unsaved' : 'unknown'
+        if (!generation.accepted && !temporary) user.saveState = assistant.saveState
         // 只恢复发送后未被编辑过的草稿，不能覆盖用户在等待期间写的新内容。
         if (!generation.stopping && (temporary || generation.definitelyRejected) && draftVersions.get(key(id)) === draftVersion) setDraft(id, text)
+        // HTTP 错误也可能已明确确认失败回复的保存结果，不再对它提交取消。
+        if (saved === true || saved === false) generation.terminal = true
         // 协议错误、无终态 EOF 或超时，也尽力通知服务端终止上游生成。
         void submitCancel(generation)
         generation.controller.abort()

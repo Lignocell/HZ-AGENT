@@ -24,6 +24,8 @@ export interface ChatMessage {
   saveState?: SaveState
   notice?: string
   stats?: GenerationStats
+  // 仅浏览器新生成的回复使用，历史数据不需要此字段，也不发送给后端。
+  animate?: boolean
 }
 
 export interface GenerationStats {

@@ -102,7 +102,8 @@ test('首片段前停止会发送带相同 UUID 的明确取消请求', async ({
   await page.getByRole('button', { name: '发送消息', exact: true }).click()
   await started
   await page.getByRole('button', { name: '停止生成', exact: true }).click()
-  await expect(page.getByText('已取消', { exact: true })).toBeVisible()
+  await expect(page.getByText('已中断', { exact: true })).toBeVisible()
+  await expect(page.getByText('已取消', { exact: true })).toHaveCount(0)
   await expect(page.getByText('保存状态待确认', { exact: true })).toBeVisible()
   expect(cancelId).toBe(requestId)
 })
@@ -138,7 +139,7 @@ test('历史游标分页去重，新建、删除及未接入生成都走真实�
   await expect(page.getByRole('button', { name: '新的测试会话', exact: true })).toBeVisible()
   await page.getByLabel('输入消息').fill('不会回退到旧接口')
   await page.getByRole('button', { name: '发送消息', exact: true }).click()
-  await expect(page.getByText('会话生成接口尚未接入，或会话已不存在。', { exact: false })).toBeVisible()
+  await expect(page.getByText('会话生成地址不可用，请确认 Java 已重启且该会话仍然存在。', { exact: true })).toBeVisible()
   await expect(page.getByText('未保存', { exact: true })).toBeVisible()
   await expect(page.getByLabel('输入消息')).toHaveValue('不会回退到旧接口')
   await page.getByRole('button', { name: '删除会话：新的测试会话' }).click()

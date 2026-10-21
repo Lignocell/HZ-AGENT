@@ -41,3 +41,13 @@ test('非法 JSON 和非 SSE 响应进入明确失败路径', async () => {
   await assert.rejects(readStream(response(['data: broken\n\n']), () => {}), /格式不正确/)
   await assert.rejects(readStream(new Response('not SSE'), () => {}), /SSE/)
 })
+
+test('正确 SSE 正文但缺少响应 Content-Type 时也必须拒绝', async () => {
+  const body = new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('event:done\ndata:null\n\n'))
+    controller.close()
+  } })
+  const missingType = new Response(body)
+  assert.equal(missingType.headers.get('content-type'), null)
+  await assert.rejects(readStream(missingType, () => assert.fail('不应解析事件')), /SSE/)
+})

@@ -23,6 +23,7 @@ function resize() {
   input.value.style.height = `${Math.min(input.value.scrollHeight, 180)}px`
 }
 function toBottom() { if (viewport.value) viewport.value.scrollTop = viewport.value.scrollHeight }
+function followReply() { if (nearBottom.value && preferences.autoScroll) nextTick(toBottom) }
 function onScroll() { const node = viewport.value; if (node) nearBottom.value = node.scrollHeight - node.scrollTop - node.clientHeight < 100 }
 function choose(prompt: string) { emit('update:draft', prompt); nextTick(() => input.value?.focus()) }
 function onKey(event: KeyboardEvent) {
@@ -39,7 +40,7 @@ async function older() {
   })
 }
 watch(() => props.draft, () => nextTick(resize), { immediate: true })
-watch(() => props.messages.at(-1)?.content, async () => { if (nearBottom.value && preferences.autoScroll) { await nextTick(); toBottom() } })
+watch(() => props.messages.at(-1)?.content, followReply)
 watch(() => props.messages.length, async (length, before) => { if (length > before && !props.loadingOlder && nearBottom.value) { await nextTick(); toBottom() } })
 watch(() => props.activeId, async () => { nearBottom.value = true; await nextTick(); toBottom(); resize() })
 watch(() => props.loading, async (value, before) => { if (before && !value) { await nextTick(); toBottom() } })
@@ -59,7 +60,7 @@ watch(() => props.loading, async (value, before) => { if (before && !value) { aw
       </div>
       <div v-else class="message-list">
         <div class="history-heading"><span>{{ activeId === null ? '此刻的对话' : title }}</span><button v-if="hasOlder" class="text-button" :disabled="loadingOlder" @click="older">{{ loadingOlder ? '加载中…' : '加载更早的消息' }}<AppIcon name="clock" :size="14" /></button></div>
-        <MessageItem v-for="message in messages" :key="message.id" :message="message" @copy-error="emit('copyError')" />
+        <MessageItem v-for="message in messages" :key="message.requestId ? `${message.role}-${message.requestId}` : message.id" :message="message" @reveal="followReply" @copy-error="emit('copyError')" />
         <div class="conversation-end"><span></span><AppIcon name="spark" :size="12" /><span></span></div>
       </div>
     </div>
@@ -71,7 +72,7 @@ watch(() => props.loading, async (value, before) => { if (before && !value) { aw
         <textarea id="chat-input" ref="input" :value="draft" rows="1" maxlength="2000" placeholder="把想说的话，写在这里…" :disabled="loading || !!loadError" @input="emit('update:draft', ($event.target as HTMLTextAreaElement).value)" @keydown="onKey"></textarea>
         <div class="composer-toolbar"><div class="composer-mode"><AppIcon :name="activeId === null ? 'sun' : 'chat'" :size="15" /><span>{{ activeId === null ? '临时对话' : '会话对话' }}</span><span class="composer-mode-divider"></span><span>本地 AI</span></div><span class="character-count" :class="{ 'near-limit': draft.length > 1800 }">{{ draft.length }}<span> / 2000</span></span><button v-if="currentHere" class="send-button stop-button" type="button" :disabled="stopping" :aria-label="stopping ? '正在停止' : '停止生成'" @click="emit('stop')"><span v-if="stopping" class="spinner small"></span><AppIcon v-else name="stop" :size="16" /></button><button v-else class="send-button" type="submit" :disabled="!canSend" aria-label="发送消息"><AppIcon name="arrow" :size="20" /></button></div>
       </form>
-      <div class="composer-caption"><span>{{ activeId === null ? '临时对话不写入历史，也不具备跨轮上下文。' : '只有服务确认保存后，回复才会显示为已完成。' }}</span><span class="keyboard-hint">{{ preferences.enterToSend ? 'Enter 发送 · Shift + Enter 换行' : 'Enter 换行 · 点击按钮发送' }}</span></div>
+      <div class="composer-caption"><span>{{ activeId === null ? '临时对话不写入历史，也不具备跨轮上下文。' : '回复保存后显示为已完成；目前不携带历史上下文。' }}</span><span class="keyboard-hint">{{ preferences.enterToSend ? 'Enter 发送 · Shift + Enter 换行' : 'Enter 换行 · 点击按钮发送' }}</span></div>
       <div v-if="activeId === null" class="temporary-actions"><button class="text-button" @click="emit('create')">想留下这段故事？开启保存会话 <AppIcon name="right" :size="13" /></button><button v-if="messages.length" class="text-button muted" :disabled="currentHere" @click="emit('clear')">清空临时对话</button></div>
     </div>
   </section>

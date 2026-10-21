@@ -10,7 +10,7 @@
 
 创建、删除会话成功后重新读取会话列表第一页，重置分页状态并中断旧列表请求，避免页码偏移变化造成遗漏或旧响应覆盖新结果。
 
-HTTP 错误建议统一为 `{ code, message, requestId? }`，前端兼容现有 `{ error }` 和 Problem Detail 的 `detail`。模型忙用 429。网页不会显示服务端 HTML 或堆栈，也不会自动重放请求。网络中断没有收到入库确认时，保存状态仍可能未知，不能推断一定没有入库。
+HTTP 错误建议统一为 `{ code, message, requestId?, saved? }`，前端兼容现有 `{ error }` 和 Problem Detail 的 `detail`。模型忙约定用 429。网页不会显示服务端 HTML 或堆栈，也不会自动重放请求。业务错误码与 saved 会保留到消息提示与详情中；明确的 saved 优先于 HTTP 状态推断，null 不能推断为未保存。网络中断没有收到入库确认时，保存状态仍可能未知，不能推断一定没有入库。带有业务错误码的 404 保留后端提示，不替换成“接口未接入”。
 
 ## 2. 现有会话接口
 
@@ -27,7 +27,7 @@ HTTP 错误建议统一为 `{ code, message, requestId? }`，前端兼容现有 
 
 删除会话的 V1.0 最终语义由服务端实现：消息删除、来源记忆失效、相关未执行任务取消。当前 Java 删除流程只有会话与消息；页面的说明是后续实现约定，不能替代服务端清理。
 
-## 3. 正式会话 SSE（v6.1 已要求，当前待实现）
+## 3. 正式会话 SSE（生成入口已接入，待真实联调；取消待实现）
 
 `POST /conversations/{id}/messages/stream`
 
@@ -37,6 +37,8 @@ HTTP 错误建议统一为 `{ code, message, requestId? }`，前端兼容现有 
 
 `Content-Type: text/event-stream`。每个事件以空行结束，data 是 JSON。建议固定以下字段：
 
+这是 HTTP **响应头**，不是请求体使用的 `Content-Type: application/json`。当前 Java 使用 `StreamingResponseBody` 直接写正文，须在写出前通过 `HttpServletResponse.setContentType(...)` 显式设置，不能仅依赖映射注解的 produces；前端不会把缺少该类型的响应猜测为 SSE。
+
 ```text
 event: accepted
 data: {"requestId":"...","userMessageId":10,"assistantMessageId":11}
@@ -45,20 +47,20 @@ event: delta
 data: {"requestId":"...","content":"一段新增文字"}
 
 event: done
-data: {"requestId":"...","status":"completed","stats":{"inputTokens":100,"outputTokens":60,"tokensPerSecond":22.5,"finishReason":"stop","memoryStatus":"pending","retrievalDegraded":false}}
+data: {"requestId":"...","status":"completed","stats":{"inputTokens":100,"outputTokens":60,"finishReason":"stop"}}
 
 event: cancelled
 data: {"requestId":"...","status":"cancelled","saved":true}
 
 event: error
-data: {"requestId":"...","code":"PERSISTENCE_FAILED","message":"回复已经生成，但保存失败。","saved":false}
+data: {"requestId":"...","code":"PERSISTENCE_FAILED","message":"回复已经生成，但最终保存结果未能确认，请刷新历史核对。","saved":null}
 ```
 
-`accepted` 必须在实际保存用户消息和助手占位消息之后发送；`done` 必须在完成回复成功保存之后发送。前端拒绝未 accepted 就开始输出的正式流，并且不会把无 done 的 EOF 判为完成。终态到达即停止读取，迟到片段不覆盖它。`saved` 表示助手回复与终态是否成功保存；缺失时标记保存状态未知。
+`accepted` 必须在实际保存用户消息和助手占位消息之后发送；`done` 必须在完成回复成功保存之后发送。前端拒绝未 accepted 就开始输出的正式流，并且不会把无 done 的 EOF 判为完成。终态到达即停止读取，迟到片段不覆盖它。`saved` 表示助手回复与终态是否成功保存：true 为已确认保存，false 为本次未保存，null 或缺失表示未知。当前 Controller 已实现上述四种生成事件与 HTTP 错误分支，真实数据库和模型链路仍需联调；cancelled 是预留事件，取消接口尚未实现。
 
-`stats` 可省略，其中字段也可缺失：Token 和模型速度只取后端真实统计。`firstChunkMs` / `elapsedMs` 由前端用 `performance.now()` 自行计算，分别表示从提交到首个非空片段以及从提交到页面收到终态的耗时，不冒充后端持久化或资源清理耗时。`finishReason=length` 可以说明输出达到上限。记忆任务状态为 pending/running/succeeded/failed/disabled；done 中的值是生成结束时的快照，后续任务状态在记忆页查询。
+`stats` 可省略，其中字段也可缺失：当前 Controller 提供 inputTokens、outputTokens、finishReason，缺失值可能为 null；Token 和模型速度只取后端真实统计。tokensPerSecond、memoryStatus、retrievalDegraded 是后续可选扩展，当前不伪造这些字段。`firstChunkMs` / `elapsedMs` 由前端用 `performance.now()` 自行计算，分别表示从提交到首个非空片段以及从提交到页面收到终态的耗时，不冒充后端持久化或资源清理耗时。`finishReason=length` 可以说明输出达到上限。后续记忆任务状态为 pending/running/succeeded/failed/disabled；done 中的值是生成结束时的快照，后续任务状态在记忆页查询。
 
-`POST /conversations/{id}/generations/{requestId}/cancel`：幂等请求，可返回 204，或 JSON `{ status }`。停止按钮先发送明确取消请求，然后中断前端读取。取消 HTTP 请求成功只说明请求被接受；没有 SSE 终态时，页面仍提示刷新历史确认状态，不宣称取消清理已经完成。首片段前停止也会发送此请求。页面离开时尽力发送 keepalive 取消请求，再中断读取；卸载页面的请求送达不能得到绝对保证。
+`POST /conversations/{id}/generations/{requestId}/cancel`：待实现的幂等请求，可返回 204，或 JSON `{ status }`。停止按钮先发送明确取消请求，然后中断前端读取。取消 HTTP 请求成功只说明请求被接受；没有 SSE 终态时，页面显示“已中断”并提示刷新历史确认状态，只有收到 cancelled 事件才显示“已取消”，不宣称取消清理已经完成。首片段前停止也会发送此请求。页面离开时尽力发送 keepalive 取消请求，再中断读取；卸载页面的请求送达不能得到绝对保证。
 
 单会话请求 ID 幂等、终态条件更新、上游实际取消、数据库事务和 GPU 门禁均由后端保证。浏览器 180 秒等待上限与 12 秒普通 HTTP 超时只是客户端边界，不代替服务端的总截止时间和资源清理。
 
