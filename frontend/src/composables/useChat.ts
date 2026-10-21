@@ -38,9 +38,17 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
   const current = ref<Generation | null>(null)
   const generating = computed(() => current.value !== null)
   let historyController: AbortController | null = null
+  let olderController: AbortController | null = null
+
+  function cancelHistoryPagination() {
+    olderController?.abort()
+    olderController = null
+    loadingOlder.value = false
+  }
 
   async function select(id: number | null, refresh = false) {
     historyController?.abort()
+    cancelHistoryPagination()
     activeId.value = id
     loadError.value = ''
     loading.value = false
@@ -69,18 +77,27 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
 
   async function older() {
     const id = activeId.value
-    if (id === null || loadingOlder.value) return
-    const sequences = messages.value.flatMap(message => typeof message.sequence === 'number' ? [message.sequence] : [])
+    if (id === null || loadingOlder.value || loading.value || !hasOlder[key(id)]) return
+    const sequences = (cache[key(id)] || []).flatMap(message => typeof message.sequence === 'number' ? [message.sequence] : [])
     if (!sequences.length) return
+    const beforeSequence = Math.min(...sequences)
+    const controller = new AbortController()
+    olderController = controller
     loadingOlder.value = true
     try {
-      const history = await api.messages(id, Math.min(...sequences))
-      const existing = cache[key(id)] || []
+      const history = await api.messages(id, beforeSequence, controller.signal)
+      if (controller.signal.aborted || olderController !== controller) return
+      const existing = cache[key(id)]
+      if (!existing) return
       const ids = new Set(existing.map(message => message.id))
-      cache[key(id)] = [...history.filter(message => !ids.has(message.id)).map(message => ({ ...message, saveState: 'saved' as const })), ...existing]
-      hasOlder[key(id)] = history.length === 20
-    } catch (error) { notify(errorText(error), 'error') }
-    finally { loadingOlder.value = false }
+      const added = history.filter(message => !ids.has(message.id))
+      cache[key(id)] = [...added.map(message => ({ ...message, saveState: 'saved' as const })), ...existing]
+      // 重复或不推进游标的整页响应也停止自动翻页，避免重复请求。
+      hasOlder[key(id)] = history.length === 20 && added.some(message => typeof message.sequence === 'number' && message.sequence < beforeSequence)
+    } catch (error) { if (!controller.signal.aborted) notify(errorText(error), 'error') }
+    finally {
+      if (olderController === controller) { olderController = null; loadingOlder.value = false }
+    }
   }
 
   function processEvent(generation: Generation, event: StreamEvent): boolean | void {
@@ -213,6 +230,8 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
   }
 
   function leavePage() {
+    historyController?.abort()
+    cancelHistoryPagination()
     const generation = current.value
     if (!generation || generation.terminal) return
     if (generation.conversationId !== null) {
@@ -222,7 +241,7 @@ export function useChat(notify: (message: string, kind?: 'info' | 'error' | 'suc
     generation.controller.abort()
   }
 
-  function forget(id: number) { delete cache[key(id)]; delete draftCache[key(id)]; draftVersions.delete(key(id)); delete hasOlder[key(id)] }
+  function forget(id: number) { if (activeId.value === id) cancelHistoryPagination(); delete cache[key(id)]; delete draftCache[key(id)]; draftVersions.delete(key(id)); delete hasOlder[key(id)] }
   function clearTemporary() { if (current.value?.conversationId === null) return; cache.temporary = []; setDraft(null, '') }
   return { activeId, messages, draft, hasOlder, loading, loadingOlder, loadError, current, generating, select, older, send, stop, leavePage, forget, clearTemporary }
 }

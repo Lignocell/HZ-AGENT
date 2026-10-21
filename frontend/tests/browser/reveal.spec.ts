@@ -266,3 +266,31 @@ test('Markdown 与逐字显示同时工作，未闭合代码块也安全显示�
   await expect(page.locator('.markdown-content > p').last()).toHaveText('记录结束。')
   await expect(page.locator('.markdown-content .typing-caret')).toHaveCount(0)
 })
+
+test('底部仍在逐字输出时加载更早历史，不把底部增长误算成顶部插入而跳动', async ({ page }) => {
+  const history = Array.from({ length: 20 }, (_, index) => ({ id: index + 41, conversationId: 1, sequence: index + 41, role: 'assistant', content: `静态历史 ${index + 41}\n${'历史正文。\n'.repeat(8)}`, status: 'completed', createdAt: now }))
+  await open(page, history)
+  let release: () => void = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let requested = false
+  await page.route('**/api/conversations/1/messages?*', async route => {
+    requested = true
+    await gate
+    await route.fulfill({ json: history.map(item => ({ ...item, id: item.id - 20, sequence: item.sequence - 20, content: `更早历史 ${item.id - 20}\n${'更早的正文。\n'.repeat(8)}` })) })
+  })
+  await send(page)
+  await delta(page, '底部仍在输出的内容。\n'.repeat(100))
+  await page.locator('.chat-viewport').dispatchEvent('wheel', { deltaY: -1000 })
+  await page.locator('.chat-viewport').evaluate(node => { node.scrollTop = 80; node.dispatchEvent(new Event('scroll')) })
+  await expect.poll(() => requested).toBe(true)
+  const anchor = page.locator('.message').filter({ hasText: '静态历史 41' })
+  const before = (await anchor.boundingBox())!.y
+  const currentReply = page.locator('.message-assistant .markdown-content > p').last()
+  const length = (await currentReply.textContent())?.length || 0
+  await expect.poll(async () => (await currentReply.textContent())?.length || 0).toBeGreaterThan(length)
+  release()
+  await expect(page.locator('.message')).toHaveCount(42)
+  await expect(page.getByRole('button', { name: '加载更早的消息', exact: true })).toBeEnabled()
+  expect(Math.abs((await anchor.boundingBox())!.y - before)).toBeLessThan(2)
+  await done(page)
+})

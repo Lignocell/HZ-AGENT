@@ -129,7 +129,7 @@ test('历史游标分页去重，新建、删除及未接入生成都走真实�
   })
   await page.goto('/')
   await page.getByRole('button', { name: '学习与计划', exact: true }).click()
-  await page.getByRole('button', { name: '加载更早的消息' }).click()
+  await page.locator('.chat-viewport').evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event('scroll')) })
   await expect(page.getByText('更早的消息', { exact: true })).toBeAttached()
   await expect(page.getByText('最近的消息 21', { exact: true })).toHaveCount(1)
   expect(cursor).toBe('21')

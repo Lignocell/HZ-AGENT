@@ -38,6 +38,7 @@ async function openHistory(page: Page, options: { autoScroll?: boolean; enterToS
 }
 
 async function scrollUp(page: Page) {
+  await page.locator('.chat-viewport').dispatchEvent('wheel', { deltaY: -600 })
   await page.locator('.chat-viewport').evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event('scroll')) })
   await expect(page.getByRole('button', { name: '回到最新消息', exact: true })).toBeVisible()
 }
@@ -100,4 +101,61 @@ test('发送后再次上翻，后续动画不强行拉回底部', async ({ page 
   await scrollUp(page)
   await expect(page.locator('.message-assistant .markdown-content > p').last()).toHaveText('这是新回复。\n'.repeat(100))
   await expect(page.locator('.chat-viewport')).toHaveJSProperty('scrollTop', 0)
+})
+
+async function pauseFrames(page: Page) {
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
+}
+
+test('发送后有快速下滑的中间帧，不被新消息或逐字刷新覆盖成瞬移', async ({ page }) => {
+  await openHistory(page)
+  await pauseFrames(page)
+  await scrollUp(page)
+  await page.getByLabel('输入消息').fill('观察快速下滑')
+  await page.getByLabel('输入消息').press('Enter')
+  await expect(page.locator('.message')).toHaveCount(22)
+  await page.clock.runFor(80)
+  const intermediate = await page.locator('.chat-viewport').evaluate(node => ({ top: node.scrollTop, bottom: node.scrollHeight - node.clientHeight }))
+  expect(intermediate.top).toBeGreaterThan(0)
+  expect(intermediate.top).toBeLessThan(intermediate.bottom - 10)
+  await page.clock.runFor(160)
+  await expect.poll(() => page.locator('.chat-viewport').evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(4)
+  await page.clock.runFor(1400)
+  await expect.poll(() => page.locator('.chat-viewport').evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(4)
+})
+
+test('回到最新消息按钮也使用快速下滑动画', async ({ page }) => {
+  await openHistory(page)
+  await pauseFrames(page)
+  await scrollUp(page)
+  await page.getByRole('button', { name: '回到最新消息', exact: true }).click()
+  await page.clock.runFor(80)
+  const intermediate = await page.locator('.chat-viewport').evaluate(node => ({ top: node.scrollTop, bottom: node.scrollHeight - node.clientHeight }))
+  expect(intermediate.top).toBeGreaterThan(0)
+  expect(intermediate.top).toBeLessThan(intermediate.bottom - 10)
+  await page.clock.runFor(160)
+  await expect.poll(() => page.locator('.chat-viewport').evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(4)
+})
+
+test('快速下滑期间用户手动上翻，会停止动画，不再把页面拉回底部', async ({ page }) => {
+  await openHistory(page)
+  await pauseFrames(page)
+  await scrollUp(page)
+  await page.getByRole('button', { name: '回到最新消息', exact: true }).click()
+  await page.clock.runFor(60)
+  await scrollUp(page)
+  await page.clock.runFor(400)
+  await expect(page.locator('.chat-viewport')).toHaveJSProperty('scrollTop', 0)
+})
+
+test('系统减少动态效果开启时，不播放滚动动画', async ({ page }) => {
+  await openHistory(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await pauseFrames(page)
+  await scrollUp(page)
+  await page.getByRole('button', { name: '回到最新消息', exact: true }).click()
+  // 时钟暂停且未推进任何动画帧，仍应立即到达底部。
+  await expect.poll(() => page.locator('.chat-viewport').evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(4)
 })

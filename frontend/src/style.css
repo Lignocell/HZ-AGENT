@@ -188,7 +188,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* 核心是可阅读的暖纸正文，毛玻璃只用于包围内容的浮层。 */
 .chat-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; position: relative; }
-.chat-viewport { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.chat-viewport { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior-y: contain; }
 .welcome { width: min(100% - 72px, 730px); margin: auto; padding: 30px 0 24px; }
 .welcome-signature { display: flex; align-items: center; gap: 12px; margin-bottom: 23px; }
 .welcome-signature .companion-sun { width: 42px; height: 42px; color: var(--accent); transform: rotate(-9deg); }
