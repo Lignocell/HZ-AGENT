@@ -122,11 +122,12 @@ public class ChatService {
     public ModelGenerationResult generateConversation(Long conversationId, UUID requestId, String message,
                                                       Consumer<GenerationRegistrationResult> onAccepted,
                                                       Consumer<String> onChunk) {
+        //onAccepted表示消息登记成功后把结果传给Controller(是否成功录入数据库)
+        //onChunk表示AI生成的内容交给Controller，再返回给网页
+        //这里的回调是为了网页在等待期间及时回复消息，用来进行流式传输，如果等到方法全部实再返回不能算是流式了
         Objects.requireNonNull(conversationId, "会话编号不能为空");
         Objects.requireNonNull(requestId, "请求编号不能为空");
-        //onAccepted表示消息登记成功后把结果传给Controller(是否成功录入数据库)
         Objects.requireNonNull(onAccepted, "入库登记情况结果不能为空");
-        //onChunk表示AI生成的内容交给Controller（传给Controller）
         Objects.requireNonNull(onChunk, "文字处理方法不能为空");
         //请求令牌
         return executeGeneration("conversation-stream", requestId.toString(),
@@ -142,7 +143,7 @@ public class ChatService {
                     try {
                         //通知调用方已经成功
                         onAccepted.accept(registration);
-                        ModelGenerationInput input = new ModelGenerationInput(List.of(new ModelMessage("user", message)), 4096, 512);
+                        ModelGenerationInput input = new ModelGenerationInput(List.of(new ModelMessage("user", message)), 4096, 2048);
                         result = chatModelClient.streamMessage(input, chunk -> {
                             partialContent.append(chunk);
                             onChunk.accept(chunk);
