@@ -54,4 +54,15 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
             @Param("conversationId") Long conversationId,
             @Param("requestId") String requestId
     );
+
+    //用户点击取消后数据库更新
+    @Modifying
+    @Query("update message set content=:content,status='cancelled',error_code=null,completed_at=utc_timestamp(6)" +
+            "where conversation_id=:conversationId and request_id=:requestId and role='assistant' and status='generating'")
+    int cancelAssistantMessage(
+            @Param("conversationId") Long conversationId,
+            @Param("requestId") String requestId,
+            @Param("content") String content
+    );
+
 }

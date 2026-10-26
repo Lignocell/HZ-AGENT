@@ -3,20 +3,17 @@ package com.hzagent.application.chat;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
-import com.hzagent.application.model.TextGenerationClient;
-import com.hzagent.application.model.ModelMessage;
-import com.hzagent.application.model.ModelGenerationInput;
-import com.hzagent.application.model.ModelGenerationResult;
+import com.hzagent.application.model.*;
 
+import com.hzagent.domain.conversation.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -31,6 +28,12 @@ public class ChatService {
     private final ConversationService conversationService;
     //semaphore相当于令牌,用于并发控制
     private final Semaphore generationSlots = new Semaphore(1);
+
+    private final Map<GenerationKey, GenerationTask> generationTasks = new HashMap<>();
+    //如果取消先到，生成还没到，先建一条记录；但如果生成一直没到，限制记录
+    private static final int MAX_GENERATION_TASKS = 50;
+    //只清理尚未开始处理的内容
+    private static final long WAITING_TASK_TTL_NANOS = TimeUnit.MINUTES.toNanos(5);
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
@@ -129,49 +132,96 @@ public class ChatService {
         Objects.requireNonNull(requestId, "请求编号不能为空");
         Objects.requireNonNull(onAccepted, "入库登记情况结果不能为空");
         Objects.requireNonNull(onChunk, "文字处理方法不能为空");
-        //请求令牌
-        return executeGeneration("conversation-stream", requestId.toString(),
-                () -> {
-                    GenerationRegistrationResult registration = conversationService.registerGeneration(conversationId, requestId, message);
-                    if (registration.status() != GenerationRegistrationResult.Status.REGISTERED) {
-                        throw new ConversationGenerationException
-                                (registration.status().name(), "请求未被接受" + registration.status(), false, null);  //将枚举名称转化为错误码
-                    }
-                    //创建空的文字缓冲，防止模型调用中途失败不返回完整结果
-                    StringBuilder partialContent = new StringBuilder();
-                    ModelGenerationResult result;
-                    try {
-                        //通知调用方已经成功
-                        onAccepted.accept(registration);
-                        ModelGenerationInput input = new ModelGenerationInput(List.of(new ModelMessage("user", message)), 4096, 2048);
-                        result = chatModelClient.streamMessage(input, chunk -> {
-                            partialContent.append(chunk);
-                            onChunk.accept(chunk);
-                        });
-                    } catch (RuntimeException exception) {
-                        Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString());
-                        throw new ConversationGenerationException("GENERATION_FAILED", "生成中断，已收到的文字会保留", saved, exception);
-                    }
-                    //生成结束，开始生成后的保存
-                    GenerationCompletionResult completion;
-                    try {
-                        try {
-                            completion = conversationService.completeGeneration(conversationId, requestId, result);
-                        } catch (TransientDataAccessException exception) {  //可能恢复的暂时性数据库异常
-                            completion = conversationService.completeGeneration(conversationId, requestId, result);
-                        }
-                    } catch (RuntimeException exception) {
-                        throw new ConversationGenerationException
-                                ("PERSISTENCE_FAILED", "回复已经生成，但最终保存结果未能确认，请刷新历史核对", null, exception);
-                    }
-                    if (completion != GenerationCompletionResult.COMPLETED && completion != GenerationCompletionResult.ALREADY_COMPLETED) {
-                        throw new ConversationGenerationException
-                                ("GENERATION_STATE_CONFLICT", "无法保存本次结果，请刷新历史确认最终状态", false, null);
-                    }
-                    return result;
-                }
 
-        );
+        GenerationKey key = new GenerationKey(conversationId, requestId);
+        GenerationTask task = generationThreadTask(key, message);
+        try {
+            //请求令牌
+            return executeGeneration("conversation-stream", requestId.toString(),
+                    () -> {
+                        GenerationRegistrationResult registration = conversationService.registerGeneration(conversationId, requestId, message);
+                        if (registration.status() != GenerationRegistrationResult.Status.REGISTERED) {
+                            throw new ConversationGenerationException
+                                    (registration.status().name(), "请求未被接受" + registration.status(), false, null);  //将枚举名称转化为错误码
+                        }
+                        //创建空的文字缓冲，防止模型调用中途失败不返回完整结果
+                        StringBuilder partialContent = new StringBuilder();
+
+                        ModelGenerationResult result = null;
+                        RuntimeException generationFailure = null;
+                        try {
+                            //通知调用方已经成功
+                            onAccepted.accept(registration);
+                            //如果用户刚发送就点击取消，不再调用模型
+                            task.cancellation.throwIfCancelled();
+                            ModelGenerationInput input = new ModelGenerationInput(List.of(new ModelMessage("user", message)), 4096, 2048);
+                            result = chatModelClient.streamMessage(input, chunk -> {
+                                partialContent.append(chunk);
+                                onChunk.accept(chunk);
+                            }, task.cancellation);
+                        } catch (RuntimeException exception) {
+                            //增加一个变量来判断用户是否是主动取消的
+                            generationFailure = exception;
+                        }
+                        boolean cancelled = task.cancellation.stopAcceptingCancellation();
+                        //用户主动点击取消
+                        if (cancelled || generationFailure instanceof GenerationCancelledException) {
+                            Boolean saved = retrySaveCancellation(conversationId, requestId, partialContent.toString());
+                            throw new ConversationGenerationException("GENERATION_CANCELLED", "本次生成已取消", saved, generationFailure);
+                        }
+                        if (generationFailure != null) {
+                            Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString());
+                            throw new ConversationGenerationException("GENERATION_FAILED", "生成中断，已收到的文字会保留", saved, generationFailure);
+                        }
+                        //生成结束，开始生成后的保存
+                        GenerationCompletionResult completion;
+                        try {
+                            try {
+                                completion = conversationService.completeGeneration(conversationId, requestId, result);
+                            } catch (TransientDataAccessException exception) {  //可能恢复的暂时性数据库异常
+                                completion = conversationService.completeGeneration(conversationId, requestId, result);
+                            }
+                        } catch (RuntimeException exception) {
+                            throw new ConversationGenerationException
+                                    ("PERSISTENCE_FAILED", "回复已经生成，但最终保存结果未能确认，请刷新历史核对", null, exception);
+                        }
+                        if (completion != GenerationCompletionResult.COMPLETED && completion != GenerationCompletionResult.ALREADY_COMPLETED) {
+                            throw new ConversationGenerationException
+                                    ("GENERATION_STATE_CONFLICT", "无法保存本次结果，请刷新历史确认最终状态", false, null);
+                        }
+                        return result;
+                    }
+            );
+        } finally {
+            //最后防止占据内存
+            removeGenerationTask(key, task);
+        }
+    }
+
+    //停止请求
+    public void requestCancellation(Long conversationId, UUID requestId) {
+        Optional<List<Message>> found = conversationService.findRequestMessages(conversationId, requestId);
+        //先判断会话是否为空
+        if (found.isEmpty()) {
+            throw new ConversationGenerationException("NOT_FOUND", "会话不存在", false, null);
+        }
+        //再判断会话内部是否有消息列表
+        List<Message> messages = found.get();
+        Optional<Message> assistant = messages.stream().filter(item -> "assistant".equals(item.role())).findFirst();
+        if (!messages.isEmpty() && assistant.isEmpty()) {
+            throw new IllegalStateException("缺少助手消息");
+        }
+        if (assistant.isPresent() && !"generating".equals(assistant.get().status())) {
+            return;
+        }
+        //进入取消流程
+        GenerationKey key = new GenerationKey(conversationId, requestId);
+        GenerationTask task = findTaskForCancellation(key, assistant.isPresent());
+        boolean accepted = task.cancellation.cancel();
+        //除了判断是否取消被接收，还要判断是否之前取消过
+        if (!accepted && !task.cancellation.isCancelled()) {
+            throw new ConversationGenerationException("GENERATION_STATE_CONFLICT", "回复已结束并开始保存，不能再取消", null, null);
+        }
     }
 
     private Boolean saveGenerationFailure(Long conversationId, UUID requestId, String partialContent) {
@@ -184,4 +234,90 @@ public class ChatService {
         }
         return null;
     }
+
+    //数据库保存异常二次重试（缩短主流程）
+    private Boolean retrySaveCancellation(Long conversationId, UUID requestId, String partialContent) {
+        try {
+            try {
+                return conversationService.cancelGeneration(conversationId, requestId, partialContent);
+            } catch (TransientDataAccessException exception) {
+                //暂时性数据库异常，二次重试
+                return conversationService.cancelGeneration(conversationId, requestId, partialContent);
+            }
+        } catch (RuntimeException exception) {
+            log.error("Failed to save cancelled reply: requestId={}, errorType={}", requestId, exception.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    private record GenerationKey(Long conversationId, UUID requestId) {
+    }
+
+    private static class GenerationTask {
+        private final GenerationCancellation cancellation = new GenerationCancellation();
+        //生成线程是否已经接收了这条记录
+        private boolean started;
+        private String message;
+        //判断时间
+        private long lastTouchedNanos = System.nanoTime();
+    }
+
+    //取出已有记录，没有再创建
+    private synchronized GenerationTask getOrCreateGenerationTask(GenerationKey key) {
+        long now = System.nanoTime();
+        //查找是否有任务
+        generationTasks.entrySet().removeIf(entry -> {
+            GenerationTask task = entry.getValue();
+            return !task.started && now - task.lastTouchedNanos > WAITING_TASK_TTL_NANOS;  //线程还没开始，并且时间已经超过限制
+        });
+        GenerationTask existing = generationTasks.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        if (generationTasks.size() >= MAX_GENERATION_TASKS) {
+            throw new ConversationGenerationException("MODEL_BUSY", "待处理的请求过多，请稍后重试", false, null);
+        }
+        //如果没有记录，那么先创建记录
+        GenerationTask created = new GenerationTask();
+        generationTasks.put(key, created);
+        return created;
+    }
+
+    //生成线程接手记录
+    private synchronized GenerationTask generationThreadTask(GenerationKey key, String message) {
+        GenerationTask task = getOrCreateGenerationTask(key);
+        if (task.started) {
+            if (!Objects.equals(task.message, message)) {
+                throw new ConversationGenerationException("REQUEST_CONTENT_CONFLICT", "相同请求编号不能发送不同内容", false, null);
+            }
+            throw new ConversationGenerationException("REQUEST_IN_PROGRESS", "这次请求仍在处理中", false, null);
+        }
+        task.started = true;
+        task.message = message;
+        return task;
+    }
+
+    //取消请求查找记录
+    private synchronized GenerationTask findTaskForCancellation(GenerationKey key, boolean messageAlreadyStored) {
+        GenerationTask task = generationTasks.get(key);
+        if (task == null) {
+            //消息已经被数据库保存但是找不到任务
+            if (messageAlreadyStored) {
+                throw new ConversationGenerationException("GENERATION_STATE_CONFLICT", "没有找到正在运行的请求，请刷新核对", null, null);
+            }
+            //消息尚未进入数据库，可能是请求先到
+            task = getOrCreateGenerationTask(key);
+        }
+        //更新时间
+        if (!task.started) {
+            task.lastTouchedNanos = System.nanoTime();
+        }
+        return task;
+    }
+
+    //生成流程退出后删除记录
+    private synchronized void removeGenerationTask(GenerationKey key, GenerationTask task) {
+        generationTasks.remove(key, task);
+    }
+
 }

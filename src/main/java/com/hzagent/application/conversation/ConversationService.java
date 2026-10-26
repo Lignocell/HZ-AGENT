@@ -252,6 +252,60 @@ public class ConversationService {
         }
         return true;
     }
+
+    @Transactional
+    public boolean cancelGeneration(Long conversationId, UUID requestId, String partialContent) {
+        if (conversationId == null || conversationId <= 0 || requestId == null
+                || partialContent == null || partialContent.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_UTF8_BYTES_LIMITED) {
+            throw new IllegalArgumentException("保存取消结果的参数不合法");
+        }
+        //确认回话+锁住回话
+        Optional<Conversation> owned = conversationRepository.findOwnedByIdForUpdate(conversationId, LOCAL_USER_ID);
+        if (owned.isEmpty() || owned.get().deleted()) {
+            return false;
+        }
+        //找到ai已经回复的消息
+        Optional<Message> assistant = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString())
+                .stream()
+                .filter(item -> "assistant".equals(item.role()))
+                .findFirst();
+        if (assistant.isEmpty()) {
+            return false;
+        }
+        Message stored = assistant.get();
+        if ("cancelled".equals(stored.status())) {
+            return partialContent.equals(stored.content()) && stored.errorCode() == null;
+        }
+        if (!"generating".equals(stored.status())) {
+            return false;
+        }
+        int updated = messageRepository.cancelAssistantMessage(conversationId, requestId.toString(), partialContent);
+        if (updated == 0) {
+            return false;
+        }
+        if (updated != 1) {
+            throw new IllegalStateException("更新已经取消的AI消息时，记录数不正确");
+        }
+        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        if (timed != 1) {
+            throw new IllegalStateException("会话更新时间失败");
+        }
+        return true;
+    }
+
+    //查询请求对应的消息情况
+    @Transactional(readOnly = true)
+    public Optional<List<Message>> findRequestMessages(Long conversationId, UUID requestId) {
+        if (conversationId == null || conversationId <= 0 || requestId == null) {
+            throw new IllegalArgumentException("查询请求的参数不合法");
+        }
+        //会话不存在或不属于当前用户
+        if(conversationRepository.findByIdAndUserIdAndDeletedFalse(conversationId,LOCAL_USER_ID).isEmpty()) {
+            return  Optional.empty();
+        }
+        //会话存在，但是当前还未写入消息
+        return Optional.of(messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString()));
+    }
 }
 
 

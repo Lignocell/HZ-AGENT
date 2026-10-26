@@ -12,7 +12,6 @@ import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -32,8 +31,6 @@ class GenerationRegistrationTest {
     @Autowired
     private MessageRepository messageRepository;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @Test
     void registersUserAndAssistantMessages() {
@@ -228,7 +225,12 @@ class GenerationRegistrationTest {
                         conversation.id(), requestId, different
                 )
         );
-
+// 回答已经完成，迟到的取消不能改掉原来的回答。
+        assertFalse(conversationService.cancelGeneration(
+                conversation.id(),
+                requestId,
+                "迟到的取消内容"
+        ));
         Message unchanged = messageRepository
                 .findById(assistantId)
                 .orElseThrow();
@@ -250,17 +252,26 @@ class GenerationRegistrationTest {
         Long assistantId = registration.assistantMessage().id();
 
         // 准备场景：这条回复已经被取消，并保存了部分正文。
-        jdbcTemplate.update(
-                """
-                        update message
-                        set status = 'cancelled',
-                            content = ?,
-                            completed_at = utc_timestamp(6)
-                        where id = ?
-                        """,
-                "已收到的部分回复",
-                assistantId
-        );
+        // 保存取消时已经收到的文字。
+        assertTrue(conversationService.cancelGeneration(
+                conversation.id(),
+                requestId,
+                "已收到的部分回复"
+        ));
+
+// 再次保存相同内容，仍然返回成功。
+        assertTrue(conversationService.cancelGeneration(
+                conversation.id(),
+                requestId,
+                "已收到的部分回复"
+        ));
+
+// 不能用另一份内容覆盖已经保存的取消结果。
+        assertFalse(conversationService.cancelGeneration(
+                conversation.id(),
+                requestId,
+                "另一份部分回复"
+        ));
 
         ModelGenerationResult lateResult = new ModelGenerationResult(
                 "迟到的完整回复",
@@ -343,6 +354,45 @@ class GenerationRegistrationTest {
                 Status.REGISTERED,
                 conversationService.registerGeneration(
                         conversation.id(), UUID.randomUUID(), "下一个问题"
+                ).status()
+        );
+    }
+
+    @Test
+    void cancelsBeforeFirstChunkAndAllowsNextRequest() {
+        Conversation conversation = createConversation();
+        UUID requestId = UUID.randomUUID();
+
+        GenerationRegistrationResult registration =
+                conversationService.registerGeneration(
+                        conversation.id(),
+                        requestId,
+                        "你好"
+                );
+
+        // 第一段文字还没到达，因此保存的回复是空字符串。
+        assertTrue(conversationService.cancelGeneration(
+                conversation.id(),
+                requestId,
+                ""
+        ));
+
+        Message stored = messageRepository
+                .findById(registration.assistantMessage().id())
+                .orElseThrow();
+
+        assertEquals("cancelled", stored.status());
+        assertEquals("", stored.content());
+        assertNull(stored.errorCode());
+        assertNotNull(stored.completedAt());
+
+        // 这次请求已取消，不应该阻止同一会话发送下一条消息。
+        assertEquals(
+                Status.REGISTERED,
+                conversationService.registerGeneration(
+                        conversation.id(),
+                        UUID.randomUUID(),
+                        "下一个问题"
                 ).status()
         );
     }

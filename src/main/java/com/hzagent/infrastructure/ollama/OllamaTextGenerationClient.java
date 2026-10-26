@@ -2,17 +2,30 @@ package com.hzagent.infrastructure.ollama;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hzagent.application.model.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -23,6 +36,9 @@ import java.util.function.Consumer;
 public class OllamaTextGenerationClient implements TextGenerationClient {
 
     private static final int MAX_REPLY_UTF8_BYTES = 60_000;
+
+    private static final Logger log = LoggerFactory.getLogger(OllamaTextGenerationClient.class);
+    private final HttpClient httpClient = HttpClient.newHttpClient();
 
     private final RestClient restClient;
     private final OllamaProperties properties;
@@ -82,79 +98,66 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
     }
 
     @Override
-    public ModelGenerationResult streamMessage(ModelGenerationInput request, Consumer<String> onChunk) {
+    public ModelGenerationResult streamMessage(ModelGenerationInput request, Consumer<String> onChunk, GenerationCancellation cancellation) {
+
+        Objects.requireNonNull(onChunk, "文字处理方法不能为空");
+        Objects.requireNonNull(cancellation, "取消控制的对象不能为空");
+        cancellation.throwIfCancelled();
+
+        //请求体Java对象
+        OllamaChatRequestBody requestBody =
+                new OllamaChatRequestBody(properties.model(), request.messages(), true, false,
+                        new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens()));
+        //创建请求
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(UriComponentsBuilder
+                        .fromUriString(properties.baseUrl())
+                        .pathSegment("api", "chat")  //添加路径
+                        .build()
+                        .toUri())
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .header("Accept", MediaType.APPLICATION_NDJSON_VALUE)  //接收对象为NDJSON
+                //Java对象--JSON--HTTP请求体
+                .POST(HttpRequest.BodyPublishers.ofString(jsonMapper.writeValueAsString(requestBody), StandardCharsets.UTF_8))
+                .build();
+        //向Ollama发送HTTP请求（异步）
+        CompletableFuture<HttpResponse<InputStream>> future = httpClient.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
+        //准备保存输入流
+        AtomicReference<InputStream> responseBody = new AtomicReference<>();
+
+        ////当用户点击取消后，会调用cancelAction
+        Runnable cancelAction = () -> {
+            future.cancel(true);
+            closeCancelledBody(responseBody.get());
+        };
         try {
-            return restClient.post()
-                    .uri("/api/chat")
-                    .contentType(MediaType.APPLICATION_JSON)  //请求格式
-                    .accept(MediaType.APPLICATION_NDJSON)  //相应格式
-                    .body(new OllamaChatRequestBody(
-                            properties.model(),
-                            request.messages(),
-                            true,  //stream
-                            false,
-                            new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens())
-                    ))
-                    .exchange((httpRequest, httpResponse) -> {
-                        if (httpResponse.getStatusCode().isError()) {
-                            throw new ModelInvocationException("Ollama 返回错误状态：" + httpResponse.getStatusCode());
-                        }
-                        StringBuilder builder = new StringBuilder();
-                        int builderBytes = 0;
-                        try (BufferedReader reader = new BufferedReader(
-                                //原始字节流转UTF-8
-                                new InputStreamReader(httpResponse.getBody(), StandardCharsets.UTF_8)
-                        )) {
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                if (line.isBlank()) {
-                                    continue;
-                                }
-                                //需要解析的JSON，把JSON转换为Java对象。
-                                //jsonMapper是Jackson提供的转换工具（反序列化）
-                                OllamaChatResponseBody chunk = jsonMapper.readValue(line, OllamaChatResponseBody.class);
-
-                                if (chunk == null) {
-                                    throw new ModelInvocationException("Ollama返回了空的流式事件");
-                                }
-                                if (chunk.error() != null && !chunk.error().isBlank()) {
-                                    throw new ModelInvocationException("Ollama 返回生成错误");
-                                }
-                                ModelMessage assistantMessage = chunk.message();
-                                if (assistantMessage == null && !Boolean.TRUE.equals(chunk.done())) {
-                                    throw new ModelInvocationException("Ollama流式事件缺少消息");
-                                }
-                                if (assistantMessage != null) {
-                                    if (!"assistant".equals(assistantMessage.role())) {
-                                        throw new ModelInvocationException("Ollama返回了不支持的回复角色");
-                                    }
-
-                                    String content = assistantMessage.content();
-                                    if (!content.isEmpty()) {
-                                        builderBytes += content.getBytes(StandardCharsets.UTF_8).length;
-                                        if (builderBytes > MAX_REPLY_UTF8_BYTES) {
-                                            throw new ModelInvocationException("回复超过了最大长度，已停止读取");
-                                        }
-                                    }
-                                    builder.append(content);
-                                    onChunk.accept(content);
-                                }
-
-
-                                if (Boolean.TRUE.equals(chunk.done())) {
-                                    String content = builder.toString();
-                                    if (content.isBlank()) {
-                                        throw new ModelInvocationException("Ollama未生成有效的回复内容");
-                                    }
-                                    return toGenerationResult(chunk, content);
-                                }
-                            }
-                        }
-                        throw new ModelInvocationException("Ollama流式相应提前结束，未收到done=true");
-                    });
-        } catch (RestClientException | JacksonException exception) {
+            cancellation.registerCancelAction(cancelAction);
+            HttpResponse<InputStream> response = future.get();  //从之前的请求中获取HTTP响应
+            try (InputStream body = response.body()) {  //inputStream使用完需要关闭
+                responseBody.set(body);  //将输入流存进去
+                //检查是否用户已经取消生成
+                cancellation.throwIfCancelled();
+                if (response.statusCode() >= 400) {
+                    throw new ModelInvocationException("Ollama返回错误状态" + response.statusCode());
+                }
+                return readStreamingResponse(body, onChunk, cancellation);
+            }
+        } catch (InterruptedException exception) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();  //中断线程记录恢复（future.get()会清除记录）
+            if (cancellation.isCancelled()) {
+                throw new GenerationCancelledException(exception);
+            }
+            throw new ModelInvocationException("等待Ollama响应时线程被中断", exception);
+        } catch (ExecutionException | CancellationException | IOException | JacksonException exception) {
+            if (cancellation.isCancelled()) {
+                throw new GenerationCancelledException(exception);
+            }
             throw new ModelInvocationException("调用Ollama流式接口失败，模型：" + properties.model(), exception);
+        } finally {
+            cancellation.unregisterCancelAction(cancelAction);
         }
+
     }
 
     private record OllamaChatRequestBody(
@@ -188,13 +191,82 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
     private ModelGenerationResult toGenerationResult(OllamaChatResponseBody response, String content) {
         String finishReason = response.doneReason() == null || response.doneReason().isBlank() ? "unknown" : response.doneReason();
         String model = response.model() == null || response.model().isBlank() ? properties.model() : response.model();
-        return new ModelGenerationResult(
-                content,
-                finishReason,
-                model,
+        return new ModelGenerationResult(content, finishReason, model,
                 response.promptEvalCount(),
                 response.evalCount(),
                 response.evalDuration()
         );
+    }
+
+    //开始读取AI生成文字
+    private ModelGenerationResult readStreamingResponse(InputStream body, Consumer<String> onChunk,
+                                                        GenerationCancellation cancellation) throws IOException {
+        StringBuilder builder = new StringBuilder();
+        int builderBytes = 0;  //记录字节数
+
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
+            String line;
+            cancellation.throwIfCancelled();
+            while ((line = reader.readLine()) != null) {
+                cancellation.throwIfCancelled();
+                if (line.isBlank()) {
+                    continue;
+                }
+                //JSON-->Java对象
+                OllamaChatResponseBody chunk = jsonMapper.readValue(line, OllamaChatResponseBody.class);
+                if (chunk == null) {
+                    throw new ModelInvocationException("Ollama返回了空的流式事件");
+                }
+                if (chunk.error() != null && !chunk.error().isBlank()) {
+                    throw new ModelInvocationException("Ollama 返回生成错误");
+                }
+                ModelMessage assistantMessage = chunk.message();
+                if (assistantMessage == null && !Boolean.TRUE.equals(chunk.done())) {
+                    throw new ModelInvocationException("Ollama流式事件缺少消息");
+                }
+
+                if (assistantMessage != null) {
+                    if (!"assistant".equals(assistantMessage.role())) {
+                        throw new ModelInvocationException("Ollama返回了不支持的回复角色");
+                    }
+                    String content = assistantMessage.content();
+                    if (!content.isEmpty()) {
+                        builderBytes += content.getBytes(StandardCharsets.UTF_8).length;
+                        if (builderBytes > MAX_REPLY_UTF8_BYTES) {
+                            throw new ModelInvocationException("回复超过了最大长度，已停止读取");
+                        }
+                    }
+                    //拼接
+                    builder.append(content);
+                    //交还给Controller
+                    onChunk.accept(content);
+                }
+
+                if (Boolean.TRUE.equals(chunk.done())) {
+                    cancellation.throwIfCancelled();
+                    String content = builder.toString();
+                    if (content.isBlank()) {
+                        throw new ModelInvocationException("Ollama未生成有效的回复内容");
+                    }
+                    return toGenerationResult(chunk, content);
+                }
+            }
+        }
+
+        // 取消关闭流时，也可能表现为 EOF，不能误报成协议异常。
+        cancellation.throwIfCancelled();
+        throw new ModelInvocationException("Ollama流式响应提前结束，未收到done=true");
+    }
+
+    //关闭响应流
+    private void closeCancelledBody(InputStream body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.close();
+        } catch (IOException e) {
+            log.warn("关闭Ollama响应流失败", e);
+        }
     }
 }

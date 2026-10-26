@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -125,6 +126,21 @@ public class ConversationController {
         )).toList();
     }
 
+    @PostMapping("/{id}/generations/{requestId}/cancel")
+    public ResponseEntity<?> cancelGeneration(
+            @PathVariable("id")
+            @Min(value = 1, message = "会话编号必须大于0")
+            Long id,
+            @PathVariable("requestId")
+            UUID requestId) {
+        try {
+            chatService.requestCancellation(id, requestId);
+            return ResponseEntity.noContent().build();  //本次请求被处理，没有正文响应
+        } catch (ConversationGenerationException exception) {
+            return ResponseEntity.status(httpForCode(exception.code())).body(new StreamError(requestId, exception.code(), exception.getMessage(), exception.saved()));
+        }
+    }
+
     @PostMapping(value = "/{id}/messages/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)  //SSE格式
     public StreamingResponseBody streamMessages(
             @PathVariable("id")
@@ -150,18 +166,22 @@ public class ConversationController {
                                 response
                         ),
                         //onChunk
-                        chunk -> sendEventUnchecked(outputStream, StreamEventType.DELTA, new StreamDelta(input.requestId(), chunk),response)
+                        chunk -> sendEventUnchecked(outputStream, StreamEventType.DELTA, new StreamDelta(input.requestId(), chunk), response)
                 );
                 //方法成功返回
                 sendEvent(outputStream, StreamEventType.DONE, new StreamDone(
                         input.requestId(),
                         "completed",
-                        new StreamStats(result.inputTokens(), result.outputTokens(), result.finishReason())),response);
+                        new StreamStats(result.inputTokens(), result.outputTokens(), result.finishReason())), response);
             } catch (ConversationGenerationException exception) {  //对话业务没有完成
                 //网页写入失败异常
                 IOException writeFailure = findWriteFailure(exception);
                 if (writeFailure != null) {
                     throw writeFailure;
+                }
+                if ("GENERATION_CANCELLED".equals(exception.code())) {
+                    sendEvent(outputStream, StreamEventType.CANCELLED, new StreamCancelled(input.requestId(), "cancelled", exception.saved()), response);
+                    return;
                 }
                 writeError(response, outputStream, httpForCode(exception.code()), new StreamError(
                         input.requestId(), exception.code(), exception.getMessage(), exception.saved()));
@@ -176,14 +196,14 @@ public class ConversationController {
     }
 
     //将事件组装成SSE流式正文
-    private void sendEvent(OutputStream outputStream, StreamEventType eventName, Object data,HttpServletResponse response) throws IOException {
+    private void sendEvent(OutputStream outputStream, StreamEventType eventName, Object data, HttpServletResponse response) throws IOException {
         String event = "event:" + eventName.eventName() + "\ndata:" + jsonMapper.writeValueAsString(data) + "\n\n";
         outputStream.write(event.getBytes(StandardCharsets.UTF_8));
         response.flushBuffer();
     }
 
     //包装sendEvent（处理异常）
-    private void sendEventUnchecked(OutputStream outputStream, StreamEventType evenName, Object data,HttpServletResponse response){
+    private void sendEventUnchecked(OutputStream outputStream, StreamEventType evenName, Object data, HttpServletResponse response) {
         try {
             sendEvent(outputStream, evenName, data, response);
         } catch (IOException e) {
@@ -194,7 +214,7 @@ public class ConversationController {
     private void writeError(HttpServletResponse response, OutputStream outputStream, HttpStatus status, StreamError error) throws IOException {
         //已经开始输出，使用SSE表达失败。
         if (response.isCommitted()) {  //判断还能不能修改HTTP状态
-            sendEvent(outputStream, StreamEventType.ERROR, error,response);
+            sendEvent(outputStream, StreamEventType.ERROR, error, response);
             return;
         }
         //正文尚未输出，可以返回正常的HTTP响应。
@@ -210,9 +230,9 @@ public class ConversationController {
     //错误码对应哪个HTTP状态（正文还未输出）
     private HttpStatus httpForCode(String code) {
         return switch (code) {
-            case "MODEL_BUSY" -> HttpStatus.BAD_REQUEST;  //429模型忙
+            case "MODEL_BUSY" -> HttpStatus.TOO_MANY_REQUESTS;  //429模型忙
             case "NOT_FOUND" -> HttpStatus.NOT_FOUND;  //404
-            case "REQUEST_IN_PORGRESS",
+            case "REQUEST_IN_PROGRESS",
                  "REQUEST_FINISHED",
                  "REQUEST_CONTENT_CONFLICT",
                  "CONVERSATION_BUSY",
@@ -251,6 +271,10 @@ public class ConversationController {
 
     //错误原因
     private record StreamError(UUID requestId, String code, String message, Boolean saved) {
+    }
+
+    //取消结果的保存情况由saved表示
+    private record StreamCancelled(UUID requestId, String status, Boolean saved) {
     }
 
     //chunk事件枚举类
