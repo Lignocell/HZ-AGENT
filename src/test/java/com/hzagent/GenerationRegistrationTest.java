@@ -18,7 +18,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "chat.recover-on-startup=false")
 @Transactional
 class GenerationRegistrationTest {
 

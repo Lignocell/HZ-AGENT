@@ -65,4 +65,9 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
             @Param("content") String content
     );
 
+    //服务重启后，旧线程都不存在，把状态改为中断
+    @Modifying
+    @Query("update message set status ='interrupted',error_code='APPLICATION_RESTARTED' ,completed_at=utc_timestamp(6)" +
+            "where role='assistant' and status='generating'")
+    int interruptedAssistantMessage();
 }

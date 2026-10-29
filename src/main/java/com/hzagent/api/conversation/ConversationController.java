@@ -239,6 +239,7 @@ public class ConversationController {
                  "GENERATION_STATE_CONFLICT" -> HttpStatus.CONFLICT;  //409冲突
             case "GENERATION_FAILED",
                  "PERSISTENCE_FAILED" -> HttpStatus.SERVICE_UNAVAILABLE;  //503
+            case "GENERATION_TIMEOUT" -> HttpStatus.GATEWAY_TIMEOUT;  //504
             default -> HttpStatus.INTERNAL_SERVER_ERROR;  //500内部错误
         };
     }

@@ -306,6 +306,12 @@ public class ConversationService {
         //会话存在，但是当前还未写入消息
         return Optional.of(messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString()));
     }
+
+    //启动时处理上一次没有结果的线程
+    @Transactional
+    public int interruptUnfinishGenerations(){
+        return messageRepository.interruptedAssistantMessage();
+    }
 }
 
 

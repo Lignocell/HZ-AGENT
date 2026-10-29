@@ -9,8 +9,19 @@ public class GenerationCancellation {
     private Runnable cancelAction;
     //开始保存后，不再接收新的取消请求（AI生成完毕开始存库了，用户才点击停止）
     private boolean acceptingCancellation = true;
+    //本次停止是否由超时触发
+    private boolean timeOut;
 
     public boolean cancel() {
+        return cancel(false);
+    }
+
+    public boolean timeout() {
+        return cancel(true);
+    }
+
+    //取消是否是由超时引起的
+    private boolean cancel(boolean causeByTimeout) {
         Runnable action;
 
         synchronized (this) {
@@ -18,12 +29,17 @@ public class GenerationCancellation {
                 return false;
             }
             cancelled = true;
-            action = cancelAction;  //防止多线程
+            timeOut = causeByTimeout;
+            action = cancelAction;
         }
         if (action != null) {
             action.run();
         }
         return true;
+    }
+
+    public synchronized boolean causeByTimeout() {
+        return timeOut;
     }
 
     //把取消操作绑定到当前对象

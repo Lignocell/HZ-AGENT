@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "chat.recover-on-startup=false")
 class GenerationRegistrationConcurrencyTest {
 
     @Autowired

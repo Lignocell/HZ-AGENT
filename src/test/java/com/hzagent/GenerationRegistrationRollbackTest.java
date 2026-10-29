@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "chat.recover-on-startup=false")
 @Import(GenerationRegistrationRollbackTest.FailureConfig.class)
 class GenerationRegistrationRollbackTest {
 

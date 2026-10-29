@@ -8,10 +8,13 @@ import com.hzagent.application.model.*;
 import com.hzagent.domain.conversation.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -37,10 +40,22 @@ public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
+    private final ScheduledExecutorService generationTimeoutScheduler;
 
-    public ChatService(TextGenerationClient chatModelClient, ConversationService conversationService) {
+    private final long generationTimeoutSeconds;
+
+    public ChatService(TextGenerationClient chatModelClient, ConversationService conversationService,
+                       ScheduledExecutorService generationTimeoutScheduler,
+                       @Value("${chat.generation-timeout-seconds:120}") long generationTimeoutSeconds
+    ) {
+        if (generationTimeoutSeconds <= 0) {
+            throw new IllegalArgumentException("生成超时秒数必须大于0");
+        }
+
         this.chatModelClient = chatModelClient;
         this.conversationService = conversationService;
+        this.generationTimeoutScheduler = generationTimeoutScheduler;
+        this.generationTimeoutSeconds = generationTimeoutSeconds;
     }
 
     //普通调用
@@ -149,7 +164,12 @@ public class ChatService {
 
                         ModelGenerationResult result = null;
                         RuntimeException generationFailure = null;
+
+                        ScheduledFuture<?> timeoutTask = null;
+                        boolean cancelled;
                         try {
+                            //到达时限后停止调用timeout
+                            timeoutTask = generationTimeoutScheduler.schedule(task.cancellation::timeout, generationTimeoutSeconds, TimeUnit.SECONDS);
                             //通知调用方已经成功
                             onAccepted.accept(registration);
                             //如果用户刚发送就点击取消，不再调用模型
@@ -162,15 +182,25 @@ public class ChatService {
                         } catch (RuntimeException exception) {
                             //增加一个变量来判断用户是否是主动取消的
                             generationFailure = exception;
+                        } finally {
+                            cancelled = task.cancellation.stopAcceptingCancellation();
+                            //如果安排了计时，取消计时安排。
+                            if (timeoutTask != null) {
+                                timeoutTask.cancel(false);
+                            }
                         }
-                        boolean cancelled = task.cancellation.stopAcceptingCancellation();
+                        //先判断是否是超时
+                        if (task.cancellation.causeByTimeout()) {
+                            Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString(), "GENERATION_TIMEOUT");
+                            throw new ConversationGenerationException("GENERATION_TIMEOUT", "生成超时，本次模型调用已中断", saved, generationFailure);
+                        }
                         //用户主动点击取消
                         if (cancelled || generationFailure instanceof GenerationCancelledException) {
                             Boolean saved = retrySaveCancellation(conversationId, requestId, partialContent.toString());
                             throw new ConversationGenerationException("GENERATION_CANCELLED", "本次生成已取消", saved, generationFailure);
                         }
                         if (generationFailure != null) {
-                            Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString());
+                            Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString(), "GENERATION_FAILED");
                             throw new ConversationGenerationException("GENERATION_FAILED", "生成中断，已收到的文字会保留", saved, generationFailure);
                         }
                         //生成结束，开始生成后的保存
@@ -224,13 +254,11 @@ public class ChatService {
         }
     }
 
-    private Boolean saveGenerationFailure(Long conversationId, UUID requestId, String partialContent) {
+    private Boolean saveGenerationFailure(Long conversationId, UUID requestId, String partialContent, String errorCode) {
         try {
-            return conversationService.failGeneration(conversationId, requestId, partialContent, "GENERATION_FAILED");
+            return conversationService.failGeneration(conversationId, requestId, partialContent, errorCode);
         } catch (RuntimeException exception) {
-            log.error("Failed to persist generation failure: "
-                    + "requestId={}, errorType={}", requestId, exception.getClass().getSimpleName()
-            );
+            log.error("Failed to save failed reply: requestId={}, errorCode={}", requestId, errorCode, exception);
         }
         return null;
     }
