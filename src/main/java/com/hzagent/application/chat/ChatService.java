@@ -5,6 +5,7 @@ import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
 import com.hzagent.application.model.*;
 
+import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,7 +45,11 @@ public class ChatService {
 
     private final long generationTimeoutSeconds;
 
-    public ChatService(TextGenerationClient chatModelClient, ConversationService conversationService,
+    private final ContextAssembler contextAssembler;
+
+    public ChatService(TextGenerationClient chatModelClient,
+                       ConversationService conversationService,
+                       ContextAssembler contextAssembler,
                        ScheduledExecutorService generationTimeoutScheduler,
                        @Value("${chat.generation-timeout-seconds:120}") long generationTimeoutSeconds
     ) {
@@ -56,6 +61,7 @@ public class ChatService {
         this.conversationService = conversationService;
         this.generationTimeoutScheduler = generationTimeoutScheduler;
         this.generationTimeoutSeconds = generationTimeoutSeconds;
+        this.contextAssembler = contextAssembler;
     }
 
     //普通调用
@@ -174,7 +180,16 @@ public class ChatService {
                             onAccepted.accept(registration);
                             //如果用户刚发送就点击取消，不再调用模型
                             task.cancellation.throwIfCancelled();
-                            ModelGenerationInput input = new ModelGenerationInput(List.of(new ModelMessage("user", message)), 4096, 2048);
+                            int contextWindow = 4096;
+                            int maxOutputTokens = 2048;
+                            //只允许最多读取50轮
+                            List<ConversationTurn> history = conversationService
+                                    .listConversationTurns(conversationId, registration.userMessage().sequence(), 50)
+                                    .orElseThrow(() -> new IllegalStateException("会话不存在，无法读取历史上下文"));
+                            List<ModelMessage> modelMessages = contextAssembler.assemble(history, message, contextWindow, maxOutputTokens);
+                            ModelGenerationInput input = new ModelGenerationInput(modelMessages, contextWindow, maxOutputTokens);
+                            //查询和组装期间也可能发生取消
+                            task.cancellation.throwIfCancelled();
                             result = chatModelClient.streamMessage(input, chunk -> {
                                 partialContent.append(chunk);
                                 onChunk.accept(chunk);
@@ -198,6 +213,10 @@ public class ChatService {
                         if (cancelled || generationFailure instanceof GenerationCancelledException) {
                             Boolean saved = retrySaveCancellation(conversationId, requestId, partialContent.toString());
                             throw new ConversationGenerationException("GENERATION_CANCELLED", "本次生成已取消", saved, generationFailure);
+                        }
+                        if (generationFailure instanceof ContextInputTooLongException inputFailure) {
+                            Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString(), "INPUT_TOO_LONG");
+                            throw new ConversationGenerationException("INPUT_TOO_LONG", inputFailure.getMessage(), saved, generationFailure);
                         }
                         if (generationFailure != null) {
                             Boolean saved = saveGenerationFailure(conversationId, requestId, partialContent.toString(), "GENERATION_FAILED");

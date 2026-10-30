@@ -2,6 +2,7 @@ package com.hzagent.application.conversation;
 
 import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
+import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
@@ -300,8 +301,8 @@ public class ConversationService {
             throw new IllegalArgumentException("查询请求的参数不合法");
         }
         //会话不存在或不属于当前用户
-        if(conversationRepository.findByIdAndUserIdAndDeletedFalse(conversationId,LOCAL_USER_ID).isEmpty()) {
-            return  Optional.empty();
+        if (conversationRepository.findByIdAndUserIdAndDeletedFalse(conversationId, LOCAL_USER_ID).isEmpty()) {
+            return Optional.empty();
         }
         //会话存在，但是当前还未写入消息
         return Optional.of(messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString()));
@@ -309,8 +310,26 @@ public class ConversationService {
 
     //启动时处理上一次没有结果的线程
     @Transactional
-    public int interruptUnfinishGenerations(){
+    public int interruptUnfinishGenerations() {
         return messageRepository.interruptedAssistantMessage();
+    }
+
+    //读取AI可以使用的历史轮次
+    @Transactional(readOnly = true)
+    public Optional<List<ConversationTurn>> listConversationTurns(Long conversationId, Long beforeSequence, int limit) {
+        if (conversationId == null || conversationId <= 0 || beforeSequence == null || beforeSequence <= 0 || limit < 1 || limit > 50) {
+            throw new IllegalArgumentException("读取历史消息轮次的参数不合法");
+        }
+        //先查会话归属
+        if (conversationRepository.findByIdAndUserIdAndDeletedFalse(conversationId, LOCAL_USER_ID).isEmpty()) {
+            return Optional.empty();
+        }
+        List<ConversationTurn> turns = new ArrayList<>(
+                messageRepository.findCompletedTurnsBefore(conversationId, beforeSequence, limit)
+        );
+        //数据库倒序取最近的消息，交给AI前回复到从旧到新的顺序
+        Collections.reverse(turns);
+        return Optional.of(turns);
     }
 }
 

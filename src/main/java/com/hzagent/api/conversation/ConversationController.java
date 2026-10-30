@@ -240,6 +240,7 @@ public class ConversationController {
             case "GENERATION_FAILED",
                  "PERSISTENCE_FAILED" -> HttpStatus.SERVICE_UNAVAILABLE;  //503
             case "GENERATION_TIMEOUT" -> HttpStatus.GATEWAY_TIMEOUT;  //504
+            case "INPUT_TOO_LONG" -> HttpStatus.BAD_REQUEST;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;  //500内部错误
         };
     }

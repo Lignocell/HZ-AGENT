@@ -1,6 +1,7 @@
 package com.hzagent.infrastructure.database.conversation;
 
 
+import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.Message;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
@@ -70,4 +71,21 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     @Query("update message set status ='interrupted',error_code='APPLICATION_RESTARTED' ,completed_at=utc_timestamp(6)" +
             "where role='assistant' and status='generating'")
     int interruptedAssistantMessage();
+
+    /**
+     * 读取指定顺序号之前，最近若干轮成功完成的对话。
+     * @param conversationId 会话编号
+     * @param beforeSequence 当前会话中最新的消息序号
+     * @param limit          倒序取最近的limit轮消息
+     * @return 一轮完整对话
+     */
+    @Query("select u.sequence as user_sequence , u.content AS user_content,a.content as assistant_content " +
+            "from message u join message a on" +
+            " a.conversation_id =u.conversation_id and a.request_id=u.request_id and a.role='assistant' and a.status='completed'" +
+            " where u.conversation_id=:conversationId and u.role = 'user' and u.status='completed' and u.sequence<:beforeSequence" +
+            " and a.sequence<:beforeSequence order by u.sequence desc limit :limit")
+    List<ConversationTurn> findCompletedTurnsBefore(@Param("conversationId") Long conversationId,
+                                                    @Param("beforeSequence") Long beforeSequence,
+                                                    @Param("limit") int limit
+    );
 }

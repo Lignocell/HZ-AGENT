@@ -6,6 +6,7 @@ import com.hzagent.application.conversation.GenerationRegistrationResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult.Status;
 import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
+import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
@@ -14,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -395,5 +398,59 @@ class GenerationRegistrationTest {
                         "下一个问题"
                 ).status()
         );
+    }
+
+    @Test
+    void readsLatestCompletedTurnsInChronologicalOrder() {
+        Conversation conversation = createConversation();
+        List<ConversationTurn> expected = new ArrayList<>();
+
+        // 保存三轮成功完成的对话。
+        for (int i = 1; i <= 3; i++) {
+            UUID requestId = UUID.randomUUID();
+            String question = "问题" + i;
+            String answer = "回答" + i;
+
+            GenerationRegistrationResult registration =
+                    conversationService.registerGeneration(
+                            conversation.id(), requestId, question
+                    );
+
+            ModelGenerationResult result = new ModelGenerationResult(
+                    answer, "stop", "test-model",
+                    10L, 10L, 1_000_000L
+            );
+
+            assertEquals(
+                    GenerationCompletionResult.COMPLETED,
+                    conversationService.completeGeneration(
+                            conversation.id(), requestId, result
+                    )
+            );
+
+            expected.add(new ConversationTurn(
+                    registration.userMessage().sequence(),
+                    question,
+                    answer
+            ));
+        }
+
+        // 登记第四轮，模拟当前正在处理的问题。
+        GenerationRegistrationResult current =
+                conversationService.registerGeneration(
+                        conversation.id(),
+                        UUID.randomUUID(),
+                        "当前问题"
+                );
+
+        List<ConversationTurn> actual =
+                conversationService.listConversationTurns(
+                        conversation.id(),
+                        current.userMessage().sequence(),
+                        2
+                ).orElseThrow();
+
+        // 只取最近两轮，并按从旧到新的顺序返回。
+        assertEquals(expected.subList(1, 3), actual);
     }
 }
