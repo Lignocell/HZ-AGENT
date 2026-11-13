@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f4ed" />
+    <style>html{background:#f5f4ed;color-scheme:light}html[data-theme="dark"]{background:#191917;color-scheme:dark}</style>
+    <script>
+      // 在样式和 Vue 模块加载前恢复主题，避免夜读模式刷新时先闪出浅色画布。
+      try {
+        const theme = JSON.parse(localStorage.getItem('hz-agent.preferences') || '{}').theme === 'dark' ? 'dark' : 'light'
+        document.documentElement.dataset.theme = theme
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#191917' : '#f5f4ed'
+      } catch { /* 存储不可用时使用默认暖纸主题。 */ }
+    </script>
     <meta name="description" content="HZ Agent，你的私人 AI 陪伴空间。让对话自然发生，让重要的事被记住。" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>HZ Agent · 陪伴空间</title>
