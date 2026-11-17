@@ -102,8 +102,8 @@ function onTouchMove(event: TouchEvent) {
   touchY = y
 }
 function followReply() {
-  if (nearBottom.value && preferences.autoScroll) nextTick(() => {
-    if (nearBottom.value && preferences.autoScroll) toBottom()
+  if (nearBottom.value) nextTick(() => {
+    if (nearBottom.value) toBottom()
   })
 }
 function onScroll() {
@@ -192,7 +192,7 @@ onScopeDispose(cancelScrollAnimation)
         <textarea id="chat-input" ref="input" :value="draft" rows="1" maxlength="2000" placeholder="把想说的话，写在这里…" :disabled="loading || !!loadError" @input="emit('update:draft', ($event.target as HTMLTextAreaElement).value)" @keydown="onKey"></textarea>
         <div class="composer-toolbar"><div class="composer-mode"><AppIcon :name="activeId === null ? 'sun' : 'chat'" :size="15" /><span>{{ activeId === null ? '临时对话' : '会话对话' }}</span><span class="composer-mode-divider"></span><span>本地 AI</span></div><span class="character-count" :class="{ 'near-limit': draft.length > 1800 }">{{ draft.length }}<span> / 2000</span></span><button v-if="currentHere" class="send-button stop-button" type="button" :disabled="stopping" :aria-label="stopping ? '正在停止' : '停止生成'" @click="emit('stop')"><span v-if="stopping" class="spinner small"></span><AppIcon v-else name="stop" :size="16" /></button><button v-else class="send-button" type="submit" :disabled="!canSend" aria-label="发送消息"><AppIcon name="arrow" :size="20" /></button></div>
       </form>
-      <div class="composer-caption"><span>{{ activeId === null ? '临时对话不写入历史，也不具备跨轮上下文。' : '回复保存后显示为已完成；目前不携带历史上下文。' }}</span><span class="keyboard-hint">{{ preferences.enterToSend ? 'Enter 发送 · Shift + Enter 换行' : 'Enter 换行 · 点击按钮发送' }}</span></div>
+      <div class="composer-caption"><span>{{ activeId === null ? '临时对话不写入历史，也不具备跨轮上下文。' : '保存会话支持多轮上下文；回复是否保存以服务端确认为准。' }}</span><span class="keyboard-hint">{{ preferences.enterToSend ? 'Enter 发送 · Shift + Enter 换行' : 'Enter 换行 · 点击按钮发送' }}</span></div>
       <div v-if="activeId === null" class="temporary-actions"><button class="text-button" @click="emit('create')">想留下这段故事？开启保存会话 <AppIcon name="right" :size="13" /></button><button v-if="messages.length" class="text-button muted" :disabled="currentHere" @click="emit('clear')">清空临时对话</button></div>
     </div>
   </section>

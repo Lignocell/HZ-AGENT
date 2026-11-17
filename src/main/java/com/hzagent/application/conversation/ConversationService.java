@@ -1,11 +1,17 @@
 package com.hzagent.application.conversation;
 
+import com.hzagent.application.memory.MemorySettingService;
 import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.ConversationTurn;
+import com.hzagent.domain.conversation.MemoryExtractionTask;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
+import com.hzagent.infrastructure.database.conversation.MemoryExtractionTaskRepository;
+import com.hzagent.infrastructure.database.conversation.MemoryRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -24,13 +30,23 @@ public class ConversationService {
     private static final long LOCAL_USER_ID = 1L;
     // MySQL TEXT 列最多保存 65535 字节
     private static final int MAX_CONTENT_UTF8_BYTES_LIMITED = 65_535;
+    private static final Logger log = LoggerFactory.getLogger(ConversationService.class);
+
+    //未完成的任务上限
+    private static final int MAX_UNFINISHED_EXTRACT_TASKS = 100;
 
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
+    private final MemoryRepository memoryRepository;
+    private final MemoryExtractionTaskRepository memoryExtractionTaskRepository;
+    private final MemorySettingService settingService;
 
-    public ConversationService(ConversationRepository conversationRepository, MessageRepository messageRepository) {
+    public ConversationService(ConversationRepository conversationRepository, MessageRepository messageRepository, MemoryRepository memoryRepository, MemoryExtractionTaskRepository memoryExtractionTaskRepository, MemorySettingService settingService) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
+        this.memoryRepository = memoryRepository;
+        this.memoryExtractionTaskRepository = memoryExtractionTaskRepository;
+        this.settingService = settingService;
     }
 
     //创建会话
@@ -57,6 +73,9 @@ public class ConversationService {
         if (conversationRepository.countGeneratingMessages(id) > 0) {
             return ConversationDeletionResult.GENERATING;
         }
+        //先删除提取记忆的任务
+        memoryExtractionTaskRepository.cancelBySourceConversation(id, LOCAL_USER_ID);
+        memoryRepository.deleteMemoryBySourceConversation(id, LOCAL_USER_ID);
         conversationRepository.deleteMessages(id);
         int deletedCount = conversationRepository.deleteOwnedById(id, LOCAL_USER_ID);
         if (deletedCount != 1) {  //删除失败，事务回滚
@@ -179,10 +198,9 @@ public class ConversationService {
         if (owned.isEmpty() || owned.get().deleted()) {
             return GenerationCompletionResult.NOT_FOUND;
         }
-        Optional<Message> assistant = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString())
-                .stream()
-                .filter(item -> "assistant".equals(item.role()))
-                .findFirst();
+        //把一问一答两条消息全部取出放入thisMessages中
+        List<Message> thisMessages = messageRepository.findByConversationIdAndRequestId(conversationId, requestId.toString());
+        Optional<Message> assistant = thisMessages.stream().filter(item -> "assistant".equals(item.role())).findFirst();
         if (assistant.isEmpty()) {
             return GenerationCompletionResult.NOT_FOUND;
         }
@@ -208,6 +226,30 @@ public class ConversationService {
         int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
         if (timed != 1) {
             throw new IllegalStateException("会话时间更新失败");
+        }
+        if (settingService.isAutoExtractionEnabled()) {
+            //取出用户消息
+            Message userSource = thisMessages.stream()
+                    .filter(item -> "user".equals(item.role()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException("聊天完成时未找到对应的用户消息"));
+            long unfinished = memoryExtractionTaskRepository.countUnfinished(LOCAL_USER_ID);
+            if (unfinished < MAX_UNFINISHED_EXTRACT_TASKS) {
+                memoryExtractionTaskRepository.save(new MemoryExtractionTask(
+                        null,
+                        LOCAL_USER_ID,
+                        userSource.id(),
+                        "pending",
+                        0,
+                        5,  //间隔5s
+                        null,
+                        null,
+                        null
+                ));
+            } else {
+                log.warn("Memory extraction skipped: reason=QUEUE_FULL,conversationId={}, sourceMessageId={}, unfinishedTasks={}",
+                        conversationId, userSource.id(), unfinished);
+            }
         }
         return GenerationCompletionResult.COMPLETED;
     }

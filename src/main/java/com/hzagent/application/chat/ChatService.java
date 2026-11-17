@@ -3,9 +3,11 @@ package com.hzagent.application.chat;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
+import com.hzagent.application.memory.MemoryService;
 import com.hzagent.application.model.*;
 
 import com.hzagent.domain.conversation.ConversationTurn;
+import com.hzagent.domain.conversation.Memory;
 import com.hzagent.domain.conversation.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +18,6 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -31,7 +32,7 @@ public class ChatService {
     private final TextGenerationClient chatModelClient;
     private final ConversationService conversationService;
     //semaphore相当于令牌,用于并发控制
-    private final Semaphore generationSlots = new Semaphore(1);
+    private final ModelGenerationGate generateGate;
 
     private final Map<GenerationKey, GenerationTask> generationTasks = new HashMap<>();
     //如果取消先到，生成还没到，先建一条记录；但如果生成一直没到，限制记录
@@ -47,10 +48,14 @@ public class ChatService {
 
     private final ContextAssembler contextAssembler;
 
+    private final MemoryService memoryService;
+
     public ChatService(TextGenerationClient chatModelClient,
                        ConversationService conversationService,
                        ContextAssembler contextAssembler,
+                       ModelGenerationGate generateGate,
                        ScheduledExecutorService generationTimeoutScheduler,
+                       MemoryService memoryService,
                        @Value("${chat.generation-timeout-seconds:120}") long generationTimeoutSeconds
     ) {
         if (generationTimeoutSeconds <= 0) {
@@ -59,9 +64,11 @@ public class ChatService {
 
         this.chatModelClient = chatModelClient;
         this.conversationService = conversationService;
+        this.generateGate = generateGate;
         this.generationTimeoutScheduler = generationTimeoutScheduler;
         this.generationTimeoutSeconds = generationTimeoutSeconds;
         this.contextAssembler = contextAssembler;
+        this.memoryService = memoryService;
     }
 
     //普通调用
@@ -87,7 +94,7 @@ public class ChatService {
 
     //门禁执行方法
     private <T> T executeGeneration(String mode, String requestId, Supplier<T> generation) {  //返回结果为T，适应流式返回
-        if (!generationSlots.tryAcquire()) {  //这里采用立即返回，后续可以考虑加入队列等并发限制。
+        if (!generateGate.generateGate()) {  //这里采用立即返回，后续可以考虑加入队列等并发限制。
             log.warn("Model generation rejected: requestId={}, mode={}, reason=busy", requestId, mode);
             throw new ConversationGenerationException("MODEL_BUSY", "模型正在生成其他回答，请稍后重试", false, null);
         }
@@ -129,7 +136,7 @@ public class ChatService {
             );
             throw exception;
         } finally {
-            generationSlots.release();
+            generateGate.releaseGate();
         }
     }
 
@@ -186,7 +193,8 @@ public class ChatService {
                             List<ConversationTurn> history = conversationService
                                     .listConversationTurns(conversationId, registration.userMessage().sequence(), 50)
                                     .orElseThrow(() -> new IllegalStateException("会话不存在，无法读取历史上下文"));
-                            List<ModelMessage> modelMessages = contextAssembler.assemble(history, message, contextWindow, maxOutputTokens);
+                            List<Memory> memories = memoryService.listActiveContextMemories();
+                            List<ModelMessage> modelMessages = contextAssembler.assemble(history, memories, message, contextWindow, maxOutputTokens);
                             ModelGenerationInput input = new ModelGenerationInput(modelMessages, contextWindow, maxOutputTokens);
                             //查询和组装期间也可能发生取消
                             task.cancellation.throwIfCancelled();

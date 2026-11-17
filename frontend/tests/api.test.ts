@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { responseError } from '../src/services/api.ts'
+import { api, responseError } from '../src/services/api.ts'
+
+test('来源查询按记忆ID请求，返回已有的会话结构', async () => {
+  const originalFetch = globalThis.fetch
+  let requestedPath = ''
+  const conversation = { id: 5, title: '学习与计划', createdAt: '2026-11-17T00:00:00Z', updatedAt: '2026-11-17T00:00:00Z' }
+  globalThis.fetch = async input => {
+    requestedPath = String(input)
+    return Response.json(conversation)
+  }
+  try {
+    assert.deepEqual(await api.memorySource(27), conversation)
+    assert.equal(requestedPath, '/api/memories/27/source')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
 
 for (const saved of [true, false, null]) {
   test(`HTTP 错误保留业务错误码及 saved=${saved}`, async () => {

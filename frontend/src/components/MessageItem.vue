@@ -28,7 +28,7 @@ async function copy() {
     <div class="message-body">
       <div v-if="message.role !== 'user'" class="message-heading"><strong>HZ Agent</strong><span v-if="message.model">{{ message.model }}</span><span v-if="message.status === 'generating'" class="generating-label">{{ displayContent ? '正在回复' : '正在思考' }}</span><span v-else-if="revealing" class="generating-label">正在显示</span></div>
       <div class="message-content">
-        <MarkdownContent v-if="message.role === 'assistant'" :content="displayContent" :show-caret="showCaret && !!displayContent" />
+        <MarkdownContent v-if="message.role === 'assistant'" :content="displayContent" :show-caret="showCaret && !!displayContent" @copy-error="emit('copyError')" />
         <p v-else>{{ displayContent }}</p>
         <span v-if="message.status === 'generating' && !displayContent" class="typing-dots" aria-label="等待回复"><i></i><i></i><i></i></span>
         <span v-else-if="showCaret && !displayContent" class="typing-caret" aria-hidden="true"></span>
@@ -43,7 +43,7 @@ async function copy() {
         <button class="text-button details-button" :aria-expanded="showDetails" @click="showDetails = !showDetails">详情<AppIcon name="down" :size="12" /></button>
       </div>
       <span v-else-if="message.role === 'user' && message.saveState === 'unsaved'" class="save-warning">用户消息未保存</span>
-      <dl v-if="showDetails" class="message-details"><div><dt>页面首片段</dt><dd>{{ formatMs(message.stats?.firstChunkMs) }}</dd></div><div><dt>页面总耗时</dt><dd>{{ formatMs(message.stats?.elapsedMs) }}</dd></div><div><dt>输入 / 输出 Token</dt><dd>{{ message.stats?.inputTokens ?? '—' }} / {{ message.stats?.outputTokens ?? '—' }}</dd></div><div><dt>生成速度</dt><dd>{{ message.stats?.tokensPerSecond === undefined ? '未提供' : `${message.stats.tokensPerSecond.toFixed(1)} token/s` }}</dd></div><div v-if="message.stats?.finishReason"><dt>结束原因</dt><dd>{{ message.stats.finishReason }}</dd></div><div v-if="message.stats?.memoryStatus"><dt>记忆任务</dt><dd>{{ ({ pending: '等待处理', running: '处理中', succeeded: '处理完成', failed: '抽取失败', disabled: '未启用' })[message.stats.memoryStatus] }}</dd></div><div v-if="message.stats?.retrievalDegraded"><dt>记忆检索</dt><dd>已降级，使用画像与会话历史</dd></div><div v-if="message.errorCode"><dt>错误码</dt><dd>{{ message.errorCode }}</dd></div><div v-if="message.requestId" class="request-id"><dt>请求编号</dt><dd>{{ message.requestId }}</dd></div></dl>
+      <dl v-if="showDetails" class="message-details"><div><dt>页面首片段</dt><dd>{{ formatMs(message.stats?.firstChunkMs) }}</dd></div><div><dt>页面总耗时</dt><dd>{{ formatMs(message.stats?.elapsedMs) }}</dd></div><div><dt>输入 / 输出 Token</dt><dd>{{ message.stats?.inputTokens ?? '—' }} / {{ message.stats?.outputTokens ?? '—' }}</dd></div><div><dt>生成速度</dt><dd>{{ message.stats?.tokensPerSecond === undefined ? '未提供' : `${message.stats.tokensPerSecond.toFixed(1)} token/s` }}</dd></div><div v-if="message.stats?.finishReason"><dt>结束原因</dt><dd>{{ message.stats.finishReason }}</dd></div><div v-if="message.stats?.retrievalDegraded"><dt>记忆检索</dt><dd>已降级，使用画像与会话历史</dd></div><div v-if="message.errorCode"><dt>错误码</dt><dd>{{ message.errorCode }}</dd></div><div v-if="message.requestId" class="request-id"><dt>请求编号</dt><dd>{{ message.requestId }}</dd></div></dl>
     </div>
   </article>
 </template>

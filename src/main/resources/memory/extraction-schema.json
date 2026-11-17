@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type", "memoryKey", "content",
+              "evidence", "explicitUpdate"
+            ],
+            "properties": {
+              "type": {
+                "const": "profile"
+              },
+              "memoryKey": {
+                "enum": ["profile.name", "profile.occupation"]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "explicitUpdate": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type", "memoryKey", "content",
+              "evidence", "explicitUpdate"
+            ],
+            "properties": {
+              "type": {
+                "const": "preference"
+              },
+              "memoryKey": {
+                "enum": [
+                  "preference.reply_style",
+                  "preference.beverage"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "explicitUpdate": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type", "memoryKey", "content",
+              "evidence", "explicitUpdate"
+            ],
+            "properties": {
+              "type": {
+                "const": "event"
+              },
+              "memoryKey": {
+                "type": "null"
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "explicitUpdate": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

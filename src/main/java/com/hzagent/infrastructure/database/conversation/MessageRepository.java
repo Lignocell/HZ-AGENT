@@ -9,6 +9,7 @@ import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface MessageRepository extends CrudRepository<Message, Long> {
     //第一次打开会话，读取最近的消息
@@ -74,6 +75,7 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
 
     /**
      * 读取指定顺序号之前，最近若干轮成功完成的对话。
+     *
      * @param conversationId 会话编号
      * @param beforeSequence 当前会话中最新的消息序号
      * @param limit          倒序取最近的limit轮消息
@@ -88,4 +90,12 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
                                                     @Param("beforeSequence") Long beforeSequence,
                                                     @Param("limit") int limit
     );
+
+    //根据消息id查询用户会话， 确认属于当前用户且消息回复完成
+    @Query("select u.* from message u " +
+            "join conversation c on c.id=u.conversation_id join message a on a.conversation_id=u.conversation_id and a.request_id=u.request_id" +
+            " where u.id=:messageId and c.user_id=:userId and c.deleted=false " +
+            "and u.role='user' and u.status='completed' and a.role='assistant' and a.status='completed'")
+    Optional<Message> findCompletedUserMessageForMemory(@Param("messageId") Long messageId, @Param("userId") Long userId);
+
 }

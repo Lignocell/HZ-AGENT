@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import type { Memory } from '../../src/types'
 
 const now = '2026-10-13T10:00:00Z'
 const conversations = [
@@ -21,6 +22,7 @@ test('桌面首页、离线说明与移动端导航没有横向溢出', async ({
   await mockBase(page, false)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '今天，有什么想聊的？' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '对话空间', exact: true })).toHaveCount(0)
   await expect(page.getByText('会话列表暂时不可用')).toBeVisible()
   await page.screenshot({ path: 'artifacts/home-desktop.png', fullPage: true })
   await page.getByRole('button', { name: '理清一个想法' }).click()
@@ -81,7 +83,8 @@ test('生成中切换会话不会串消息，重新打开原会话可以看到�
   await expect(page.getByText('只属于第一段会话的回复', { exact: true })).toBeVisible()
   await expect(page.getByText('已完成', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '详情', exact: true }).click()
-  await expect(page.getByText('等待处理', { exact: true })).toBeVisible()
+  await expect(page.getByText('记忆任务', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('等待处理', { exact: true })).toHaveCount(0)
   expect(requestId).toMatch(/^[0-9a-f-]{36}$/)
 })
 
@@ -247,6 +250,7 @@ test('浏览器偏好跨刷新保留，未接入抽取开关不会显示成功',
   await mockBase(page)
   await page.goto('/#settings')
   await expect(page.getByRole('switch', { name: '自动提取长期记忆' })).toBeDisabled()
+  await expect(page.getByRole('switch', { name: '跟随最新回复' })).toHaveCount(0)
   await page.getByRole('switch', { name: 'Enter 发送消息' }).click()
   await page.reload()
   await expect(page.getByRole('switch', { name: 'Enter 发送消息' })).toHaveAttribute('aria-checked', 'false')
@@ -274,34 +278,119 @@ test('保存失败保留文字，刷新历史后以服务端保存终态为准',
   await expect(page.getByText('需要保留的回复', { exact: true })).toHaveCount(1)
 })
 
-test('记忆的来源、编辑、候选确认和删除等待服务端成功', async ({ page }) => {
+test('记忆保留新增、来源、历史和软删除，不提供编辑与候选确认', async ({ page }) => {
   await mockBase(page)
-  let stored = [{ id: 1, type: 'profile', memoryKey: 'profile.name', memoryValue: '小何', content: '姓名：小何', origin: 'extracted', status: 'active', version: 1, sourceMessageId: 8, evidence: '你可以叫我小何', createdAt: now, updatedAt: now }, { id: 2, type: 'preference', memoryKey: 'preference.beverage', memoryValue: '不喝咖啡', content: '不喝咖啡', origin: 'extracted', status: 'pending', version: 1, sourceMessageId: 9, evidence: '我现在不喝咖啡', createdAt: now, updatedAt: now }]
-  await page.route('**/api/memories', route => route.fulfill({ json: stored }))
-  await page.route('**/api/memories/tasks?*', route => route.fulfill({ json: [{ id: 7, type: 'extraction', status: 'failed', lastErrorCode: 'INVALID_EXTRACTION_JSON', updatedAt: now }] }))
-  await page.route(/\/api\/memories\/\d+$/, route => {
-    const id = Number(new URL(route.request().url()).pathname.split('/').at(-1))
-    if (route.request().method() === 'DELETE') { stored = stored.filter(item => item.id !== id); return route.fulfill({ status: 204 }) }
+  let stored: Memory[] = [{ id: 1, type: 'profile', memoryKey: 'profile.name', memoryValue: '小何', content: '姓名：小何', origin: 'extracted', status: 'active', version: 1, sourceMessageId: 8, evidence: '你可以叫我小何', createdAt: now, updatedAt: now }, { id: 2, type: 'preference', memoryKey: 'preference.beverage', memoryValue: '喜欢咖啡', content: '喜欢咖啡', origin: 'extracted', status: 'superseded', version: 2, sourceMessageId: 9, evidence: '我喜欢咖啡', createdAt: now, updatedAt: now }]
+  const sourceRequests: number[] = []
+  await page.route(/\/api\/memories\/\d+\/source$/, route => {
+    const id = Number(new URL(route.request().url()).pathname.split('/').at(-2))
+    sourceRequests.push(id)
+    return id === 1
+      ? route.fulfill({ json: conversations[0] })
+      : route.fulfill({ status: 404, json: { detail: '来源对话不可用' } })
+  })
+  await page.route('**/api/memories', route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: stored })
     const input = route.request().postDataJSON()
-    stored = stored.map(item => item.id === id ? { ...item, ...input, version: item.version + 1 } : item)
-    return route.fulfill({ json: stored.find(item => item.id === id) })
+    const created: Memory = { ...input, id: 3, origin: 'manual', status: 'active', version: 1, sourceMessageId: null, evidence: null, createdAt: now, updatedAt: now }
+    stored.push(created)
+    return route.fulfill({ status: 201, json: created })
+  })
+  await page.route(/\/api\/memories\/\d+$/, route => {
+    expect(route.request().method()).toBe('DELETE')
+    const id = Number(new URL(route.request().url()).pathname.split('/').at(-1))
+    stored = stored.map(item => item.id === id ? { ...item, status: 'deleted', version: item.version + 1 } : item)
+    return route.fulfill({ status: 204 })
   })
   await page.goto('/#memories')
+  await expect(page.getByRole('button', { name: '编辑记忆' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: '等待确认' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '确认保留' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '最近的后台活动', exact: false })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '来自对话' })).toBeVisible()
+  expect(sourceRequests).toEqual([])
   await page.getByRole('button', { name: '来自对话' }).click()
   await expect(page.getByText('你可以叫我小何', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '知道了' }).click()
-  await page.getByRole('button', { name: '编辑记忆' }).click()
-  await page.getByLabel('内容', { exact: true }).fill('何同学')
-  await page.getByRole('button', { name: '保存记忆', exact: true }).click()
-  await expect(page.getByText('何同学', { exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: '等待确认' }).click()
-  await page.getByRole('button', { name: '确认保留' }).click()
+  await page.getByRole('button', { name: '打开来源对话：学习与计划', exact: true }).click()
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('学习与计划')
+  await page.getByRole('button', { name: '关于你的记忆', exact: true }).click()
+  await page.getByRole('tab', { name: '变更历史' }).click()
+  await expect(page.getByText('喜欢咖啡', { exact: true })).toBeVisible()
+  await expect(page.getByText('已被替代', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: '当前记忆' }).click()
-  await expect(page.getByText('不喝咖啡', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '删除记忆', exact: true }).first().click()
+  await page.getByRole('button', { name: '添加一条记忆' }).click()
+  await page.getByRole('dialog').getByLabel('记忆类型').selectOption('event')
+  await page.getByLabel('经历或目标').fill('计划完成HZ-AGENT核心版本')
+  await page.getByRole('button', { name: '保存记忆', exact: true }).click()
+  await expect(page.getByText('计划完成HZ-AGENT核心版本', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '手动记录', exact: true }).click()
+  await expect(page.getByText('手动录入，不属于某个对话', { exact: true })).toBeVisible()
+  expect(sourceRequests).toEqual([1])
+  await page.getByRole('button', { name: '知道了' }).click()
+  await page.locator('.memory-card').filter({ hasText: '计划完成HZ-AGENT核心版本' }).getByRole('button', { name: '删除记忆', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: '删除记忆', exact: true }).click()
-  await expect(page.getByText('何同学', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '最近的后台活动', exact: false }).click()
-  await expect(page.getByText('INVALID_EXTRACTION_JSON', { exact: false })).toBeVisible()
+  await expect(page.getByText('计划完成HZ-AGENT核心版本', { exact: true })).toHaveCount(0)
+  await page.getByRole('tab', { name: '变更历史' }).click()
+  await expect(page.getByText('计划完成HZ-AGENT核心版本', { exact: true })).toBeVisible()
+  await expect(page.getByText('已删除', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '来自对话' }).click()
+  await expect(page.getByText('来源对话已删除或不可用', { exact: true })).toBeVisible()
+  expect(sourceRequests).toEqual([1, 2])
+  await expect(page.getByRole('dialog').getByText('#9', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '知道了' }).click()
   await page.screenshot({ path: 'artifacts/memories-desktop.png', fullPage: true })
+})
+
+test('来源会话不在侧栏已加载列表中，仍能打开并显示真实标题', async ({ page }) => {
+  await mockBase(page)
+  const source = { ...conversations[0], id: 99, title: '较早的来源对话' }
+  await page.route('**/api/memories', route => route.fulfill({ json: [
+    { id: 27, type: 'profile', memoryKey: 'profile.name', memoryValue: '小何', content: '姓名：小何', origin: 'extracted', status: 'active', version: 1, sourceMessageId: 230, evidence: '你可以叫我小何', createdAt: now, updatedAt: now },
+  ] }))
+  await page.route('**/api/memories/27/source', route => route.fulfill({ json: source }))
+  await page.goto('/#memories')
+  await page.getByRole('button', { name: '来自对话', exact: true }).click()
+  await page.getByRole('button', { name: '打开来源对话：较早的来源对话', exact: true }).click()
+  await expect(page.locator('.breadcrumbs strong')).toHaveText('较早的来源对话')
+  await expect(page.getByLabel('输入消息')).toBeEnabled()
+})
+
+test('记忆页加载、刷新和等待期间不请求后台任务接口', async ({ page }) => {
+  await mockBase(page)
+  await page.clock.install()
+  const taskRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/memories/tasks') taskRequests.push(request.url())
+  })
+  await page.route('**/api/memories', route => route.fulfill({ json: [] }))
+  await page.goto('/#memories')
+  await expect(page.getByRole('heading', { name: '从一件值得记住的小事开始' })).toBeVisible()
+  const refreshed = page.waitForResponse('**/api/memories')
+  await page.getByRole('button', { name: '刷新记忆', exact: true }).click()
+  await refreshed
+  await page.clock.fastForward(6000)
+  expect(taskRequests).toEqual([])
+})
+
+test('自动抽取开关以服务端设置为准，修改后刷新仍保持', async ({ page }) => {
+  await mockBase(page)
+  let autoExtraction = true
+  const updates: boolean[] = []
+  await page.route('**/api/settings/memory', route => {
+    if (route.request().method() === 'PATCH') {
+      autoExtraction = route.request().postDataJSON().autoExtraction
+      updates.push(autoExtraction)
+    }
+    return route.fulfill({ json: { autoExtraction } })
+  })
+  await page.goto('/#settings')
+  const toggle = page.getByRole('switch', { name: '自动提取长期记忆' })
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  expect(updates).toEqual([false])
+  await page.reload()
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
 })

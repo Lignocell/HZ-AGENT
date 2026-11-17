@@ -57,6 +57,7 @@ for (const width of [1280, 390]) {
     await expect(reply.getByRole('table')).toBeVisible()
     await expect(reply.getByRole('cell', { name: '小何', exact: true })).toBeVisible()
     await expect(reply.locator('.code-language')).toHaveText('java')
+    await expect(reply.getByRole('button', { name: '复制代码', exact: true })).toBeVisible()
     await expect(reply.locator('.code-block code')).toContainText('**代码里的符号保持原样**')
     const link = reply.getByRole('link', { name: '参考资料', exact: true })
     await expect(link).toHaveAttribute('href', 'https://example.com/docs')
@@ -78,6 +79,7 @@ test('模型 HTML 和危险链接不执行，图片不触发外部请求', async
     '<img src="https://tracker.example/pixel" onerror="alert(1)">',
     '',
     '<script>window.markdownXss = true</script>',
+    '<svg onload="window.markdownXss = true"></svg>',
     '',
     '[危险链接](javascript:alert(2))',
     '',
@@ -91,9 +93,40 @@ test('模型 HTML 和危险链接不执行，图片不触发外部请求', async
   const reply = page.locator('.message-assistant .markdown-content')
   await expect(reply).toContainText('<img src="https://tracker.example/pixel" onerror="alert(1)">')
   await expect(reply).toContainText('会议图片，未自动加载')
-  await expect(reply.locator('img, script, iframe, svg')).toHaveCount(0)
+  await expect(reply.locator('img, script, iframe, svg[onload]')).toHaveCount(0)
+  await expect(reply.locator('svg')).toHaveCount(2)
+  await expect(reply.locator('svg:not(.code-copy-symbol):not(.code-copied-symbol)')).toHaveCount(0)
   await expect(reply.getByRole('link', { name: '危险链接' })).toHaveCount(0)
   expect(await page.evaluate(() => 'markdownXss' in window)).toBe(false)
   expect(outgoing).toEqual([])
   expect(dialogs).toEqual([])
+})
+
+test('代码块按钮只复制对应代码，保留缩进和换行，不复制语言或 Markdown 围栏', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (text: string) => { (window as typeof window & { copiedCode?: string }).copiedCode = text },
+    } })
+  })
+  const code = 'if (ready) {\n    console.log("你好 <script>");\n}\n'
+  await openHistory(page, `正文\n\n\`\`\`java\nint first = 1;\n\`\`\`\n\n\`\`\`javascript\n${code}\`\`\``)
+  const block = page.locator('.message-assistant .code-block').nth(1)
+  await block.getByRole('button', { name: '复制代码', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCode?: string }).copiedCode)).toBe(code)
+  await expect(block.getByRole('button', { name: '代码已复制', exact: true })).toBeVisible()
+  await expect(block.getByRole('button', { name: '代码已复制', exact: true })).toHaveText('')
+  await expect(block.locator('.code-copied-symbol')).toBeVisible()
+  await expect(block.locator('.code-copy-symbol')).toBeHidden()
+})
+
+test('代码复制权限失败时给出提示，不误报复制成功', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async () => { throw new Error('clipboard denied') },
+    } })
+  })
+  await openHistory(page, '```java\nint count = 1;\n```')
+  await page.getByRole('button', { name: '复制代码', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('浏览器未允许复制，请手动选择文字。')
+  await expect(page.getByRole('button', { name: '代码已复制', exact: true })).toHaveCount(0)
 })

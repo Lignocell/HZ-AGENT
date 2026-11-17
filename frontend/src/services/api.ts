@@ -1,4 +1,4 @@
-import type { ChatMessage, Conversation, Memory, MemoryInput, MemoryTask } from '../types'
+import type { ChatMessage, Conversation, Memory, MemoryInput } from '../types'
 
 export class ApiError extends Error {
   status: number
@@ -61,10 +61,8 @@ export const api = {
   messages: (id: number, beforeSequence?: number, signal?: AbortSignal) => request<ChatMessage[]>(`/conversations/${id}/messages?limit=20${beforeSequence === undefined ? '' : `&beforeSequence=${beforeSequence}`}`, { signal }),
   cancel: (id: number, requestId: string) => request<{ status?: string } | undefined>(`/conversations/${id}/generations/${encodeURIComponent(requestId)}/cancel`, { method: 'POST' }),
   memories: (signal?: AbortSignal) => request<Memory[]>('/memories', { signal }),
-  memoryTasks: () => request<MemoryTask[]>('/memories/tasks?limit=10'),
+  memorySource: (id: number) => request<Conversation>(`/memories/${id}/source`),
   addMemory: (input: MemoryInput) => request<Memory>('/memories', { method: 'POST', body: JSON.stringify(input) }),
-  updateMemory: (id: number, input: MemoryInput, version: number) => request<Memory>(`/memories/${id}`, { method: 'PATCH', body: JSON.stringify({ ...input, version }) }),
-  resolveMemory: (id: number, version: number, status: 'active' | 'deleted') => request<Memory>(`/memories/${id}`, { method: 'PATCH', body: JSON.stringify({ version, status }) }),
   deleteMemory: (id: number) => request<void>(`/memories/${id}`, { method: 'DELETE' }),
   settings: () => request<{ autoExtraction: boolean }>('/settings/memory'),
   setAutoExtraction: (autoExtraction: boolean) => request<{ autoExtraction: boolean }>('/settings/memory', { method: 'PATCH', body: JSON.stringify({ autoExtraction }) }),

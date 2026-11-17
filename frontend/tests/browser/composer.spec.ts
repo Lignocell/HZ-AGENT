@@ -3,10 +3,10 @@ import { expect, test, type Page } from '@playwright/test'
 const now = '2026-10-21T00:00:00Z'
 const sse = (event: string, data: unknown) => `event:${event}\ndata:${JSON.stringify(data)}\n\n`
 
-async function openHistory(page: Page, options: { autoScroll?: boolean; enterToSend?: boolean } = {}) {
+async function openHistory(page: Page, options: { legacyAutoScroll?: boolean; enterToSend?: boolean } = {}) {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.addInitScript(options => {
-    localStorage.setItem('hz-agent.preferences', JSON.stringify({ autoScroll: options.autoScroll ?? true, enterToSend: options.enterToSend ?? true }))
+    localStorage.setItem('hz-agent.preferences', JSON.stringify({ autoScroll: options.legacyAutoScroll, enterToSend: options.enterToSend ?? true }))
   }, options)
   const history = Array.from({ length: 20 }, (_, index) => ({
     id: index + 1, conversationId: 1, sequence: index + 1,
@@ -83,14 +83,15 @@ test('关闭 Enter 发送时，Enter 只换行，不发送也不跳底部', asyn
   expect(count()).toBe(0)
 })
 
-test('关闭自动滚动时，主动发送仍定位到最新一轮', async ({ page }) => {
-  await openHistory(page, { autoScroll: false })
+test('旧自动滚动关闭偏好不再生效，主动发送后默认跟随回复', async ({ page }) => {
+  await openHistory(page, { legacyAutoScroll: false })
   await scrollUp(page)
-  await page.getByLabel('输入消息').fill('关闭自动跟随后的新消息')
+  await page.getByLabel('输入消息').fill('默认跟随的新消息')
   await page.getByLabel('输入消息').press('Enter')
-  await expect(page.getByText('关闭自动跟随后的新消息', { exact: true })).toBeVisible()
+  await expect(page.getByText('默认跟随的新消息', { exact: true })).toBeVisible()
   await expect(page.locator('.message')).toHaveCount(22)
-  await expect(page.getByRole('button', { name: '发送消息', exact: true })).toBeDisabled()
+  await expect(page.getByText('正在显示', { exact: true })).toHaveCount(0)
+  await expect.poll(() => page.locator('.chat-viewport').evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(4)
 })
 
 test('发送后再次上翻，后续动画不强行拉回底部', async ({ page }) => {

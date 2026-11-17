@@ -1,5 +1,6 @@
 package com.hzagent.infrastructure.ollama;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hzagent.application.model.*;
 import org.slf4j.Logger;
@@ -21,6 +22,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -58,13 +60,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
             OllamaChatResponseBody response = restClient.post()
                     .uri("/api/chat")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new OllamaChatRequestBody(
-                            properties.model(),
-                            request.messages(),
-                            false,
-                            false,
-                            new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens())
-                    ))
+                    .body(toRequestBody(request, false))
                     .retrieve()
                     .body(OllamaChatResponseBody.class);
 
@@ -105,9 +101,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
         cancellation.throwIfCancelled();
 
         //请求体Java对象
-        OllamaChatRequestBody requestBody =
-                new OllamaChatRequestBody(properties.model(), request.messages(), true, false,
-                        new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens()));
+        OllamaChatRequestBody requestBody = toRequestBody(request, true);
         //创建请求
         HttpRequest httpRequest = HttpRequest.newBuilder()
                 .uri(UriComponentsBuilder
@@ -160,19 +154,29 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
 
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private record OllamaChatRequestBody(
             String model,
             List<ModelMessage> messages,
             boolean stream,
             boolean think,
+            Map<String, Object> format,
             OllamaGenerationOptions options
     ) {
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private record OllamaGenerationOptions(
             @JsonProperty("num_ctx") int contextWindow,  //Ollama要求字段
-            @JsonProperty("num_predict") int maxOutputTokens
+            @JsonProperty("num_predict") int maxOutputTokens,
+            Double temperature
     ) {
+    }
+
+    private OllamaChatRequestBody toRequestBody(ModelGenerationInput request, boolean stream) {
+        return new OllamaChatRequestBody(
+                properties.model(), request.messages(), stream, false, request.outputSchema(),
+                new OllamaGenerationOptions(request.contentWindows(), request.maxOutputTokens(), request.temperature()));
     }
 
     private record OllamaChatResponseBody(

@@ -1,13 +1,12 @@
 import { reactive, watch } from 'vue'
 
 export type Theme = 'light' | 'dark'
-const defaults = { enterToSend: true, autoScroll: true, fontSize: 'standard' as 'standard' | 'large', theme: 'light' as Theme, ambientMotion: true, themeSound: false, soundVolume: 0.3 }
+const defaults = { enterToSend: true, fontSize: 'standard' as 'standard' | 'large', theme: 'light' as Theme, ambientMotion: true, themeSound: false, soundVolume: 0.3 }
 function readPreferences() {
   try {
     const stored = JSON.parse(localStorage.getItem('hz-agent.preferences') || '{}')
     return {
       enterToSend: typeof stored.enterToSend === 'boolean' ? stored.enterToSend : defaults.enterToSend,
-      autoScroll: typeof stored.autoScroll === 'boolean' ? stored.autoScroll : defaults.autoScroll,
       fontSize: stored.fontSize === 'large' ? 'large' as const : 'standard' as const,
       theme: stored.theme === 'dark' ? 'dark' as const : 'light' as const,
       ambientMotion: typeof stored.ambientMotion === 'boolean' ? stored.ambientMotion : defaults.ambientMotion,

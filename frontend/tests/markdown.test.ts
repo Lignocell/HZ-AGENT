@@ -15,6 +15,33 @@ test('代码块包括未闭合围栏都按文字转义，不执行 HTML', () => 
   assert.doesNotMatch(html, /<(?:script|img)\b/i)
 })
 
+test('围栏代码和缩进代码各自提供复制按钮，行内代码不提供', () => {
+  const html = renderMarkdown('`行内代码`\n\n```java\nint count = 1;\n```\n\n    print("hello")\n')
+  assert.equal((html.match(/data-copy-code/g) || []).length, 2)
+  assert.equal((html.match(/class="code-toolbar"/g) || []).length, 2)
+  assert.match(html, /type="button" class="code-copy" data-copy-code aria-label="复制代码"/)
+  assert.match(html, /<code>int count = 1;\n<\/code>/)
+  assert.equal(renderMarkdown('`只有行内代码`').includes('data-copy-code'), false)
+})
+
+test('复制按钮只包含复制和成功图标，不显示中文文字', () => {
+  const html = renderMarkdown('```java\nint count = 1;\n```')
+  const content = html.match(/<button[^>]*data-copy-code[^>]*>([\s\S]*?)<\/button>/)?.[1]
+  assert.ok(content)
+  assert.match(content, /class="code-copy-symbol"/)
+  assert.match(content, /class="code-copied-symbol"/)
+  assert.doesNotMatch(content, /复制|已复制/)
+  assert.match(html, /title="Copy code"/)
+})
+
+test('代码块语言标签保持转义，复制按钮不把代码嵌入 HTML 属性', () => {
+  const html = renderMarkdown('```"><img\n<button onclick="alert(1)">正文</button>\n```')
+  assert.match(html, /code-language">&quot;&gt;&lt;img<\/span>/)
+  assert.match(html, /&lt;button onclick=&quot;alert\(1\)&quot;&gt;正文&lt;\/button&gt;/)
+  assert.doesNotMatch(html, /<(?:img|script)\b/i)
+  assert.doesNotMatch(html, /<button[^>]*\bonclick=/i)
+})
+
 test('原始 HTML 不启用，图片不自动加载外部资源', () => {
   const html = renderMarkdown('<img src="https://tracker.example/pixel" onerror="alert(1)">\n\n![会议图片](https://tracker.example/image.png)\n\n<script>alert(2)</script>')
   assert.doesNotMatch(html, /<(?:script|img|iframe)\b/i)

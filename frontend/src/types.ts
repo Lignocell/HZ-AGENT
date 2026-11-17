@@ -35,12 +35,11 @@ export interface GenerationStats {
   outputTokens?: number
   tokensPerSecond?: number
   finishReason?: string
-  memoryStatus?: 'pending' | 'running' | 'succeeded' | 'failed' | 'disabled'
   retrievalDegraded?: boolean
 }
 
 export type MemoryType = 'profile' | 'preference' | 'event'
-export type MemoryStatus = 'active' | 'pending' | 'superseded' | 'deleted'
+export type MemoryStatus = 'active' | 'superseded' | 'deleted'
 export interface Memory {
   id: number
   type: MemoryType
@@ -61,14 +60,6 @@ export interface MemoryInput {
   memoryKey: string | null
   memoryValue: string | null
   content: string
-}
-
-export interface MemoryTask {
-  id: number
-  type: 'extraction' | 'index_upsert' | 'index_delete' | 'index_rebuild'
-  status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
-  lastErrorCode?: string | null
-  updatedAt: string
 }
 
 export interface Notice {

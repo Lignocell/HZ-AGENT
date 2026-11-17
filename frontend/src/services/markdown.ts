@@ -25,7 +25,7 @@ markdown.renderer.rules.table_close = () => '</table></div>\n'
 const renderCode: RendererRule = (tokens, index) => {
   const token = tokens[index]
   const language = markdown.utils.unescapeAll(token.info).trim().split(/\s+/)[0].slice(0, 40) || '代码'
-  return `<div class="code-block"><span class="code-language">${escape(language)}</span><pre><code>${escape(token.content)}${token.meta?.showCaret ? caret : ''}</code></pre></div>\n`
+  return `<div class="code-block"><div class="code-toolbar"><span class="code-language">${escape(language)}</span><button type="button" class="code-copy" data-copy-code aria-label="复制代码" title="Copy code"><svg class="code-copy-symbol" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><svg class="code-copied-symbol" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></button></div><pre><code>${escape(token.content)}${token.meta?.showCaret ? caret : ''}</code></pre></div>\n`
 }
 markdown.renderer.rules.fence = renderCode
 markdown.renderer.rules.code_block = renderCode
