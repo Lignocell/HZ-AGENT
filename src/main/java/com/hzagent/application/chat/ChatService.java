@@ -3,7 +3,7 @@ package com.hzagent.application.chat;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
-import com.hzagent.application.memory.MemoryService;
+import com.hzagent.application.memory.MemoryRecallService;
 import com.hzagent.application.model.*;
 
 import com.hzagent.domain.conversation.ConversationTurn;
@@ -39,23 +39,19 @@ public class ChatService {
     private static final int MAX_GENERATION_TASKS = 50;
     //只清理尚未开始处理的内容
     private static final long WAITING_TASK_TTL_NANOS = TimeUnit.MINUTES.toNanos(5);
-
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
     private final ScheduledExecutorService generationTimeoutScheduler;
-
     private final long generationTimeoutSeconds;
-
     private final ContextAssembler contextAssembler;
-
-    private final MemoryService memoryService;
+    private final MemoryRecallService memoryRecallService;
 
     public ChatService(TextGenerationClient chatModelClient,
                        ConversationService conversationService,
                        ContextAssembler contextAssembler,
                        ModelGenerationGate generateGate,
                        ScheduledExecutorService generationTimeoutScheduler,
-                       MemoryService memoryService,
+                       MemoryRecallService memoryRecallService,
                        @Value("${chat.generation-timeout-seconds:120}") long generationTimeoutSeconds
     ) {
         if (generationTimeoutSeconds <= 0) {
@@ -68,7 +64,7 @@ public class ChatService {
         this.generationTimeoutScheduler = generationTimeoutScheduler;
         this.generationTimeoutSeconds = generationTimeoutSeconds;
         this.contextAssembler = contextAssembler;
-        this.memoryService = memoryService;
+        this.memoryRecallService = memoryRecallService;
     }
 
     //普通调用
@@ -193,7 +189,7 @@ public class ChatService {
                             List<ConversationTurn> history = conversationService
                                     .listConversationTurns(conversationId, registration.userMessage().sequence(), 50)
                                     .orElseThrow(() -> new IllegalStateException("会话不存在，无法读取历史上下文"));
-                            List<Memory> memories = memoryService.listActiveContextMemories();
+                            List<Memory> memories = memoryRecallService.recallMemory(message);
                             List<ModelMessage> modelMessages = contextAssembler.assemble(history, memories, message, contextWindow, maxOutputTokens);
                             ModelGenerationInput input = new ModelGenerationInput(modelMessages, contextWindow, maxOutputTokens);
                             //查询和组装期间也可能发生取消

@@ -244,6 +244,28 @@ class ContextAssemblerTest {
         assertWithinInputBudget(messages, 4096, 2048);
     }
 
+    @Test
+    void formatsEventMemoryWithoutNullKey() {
+        Memory eventMemory = new Memory(
+                12L, 1L, "event", null, "下周三要参加后端面试",
+                88L, "我下周三要参加后端面试", "active", 1L,
+                null, null, null, null
+        );
+
+        List<ModelMessage> messages = assembler.assemble(
+                List.of(), List.of(eventMemory), "最近面试怎么准备？", 4096, 2048
+        );
+
+        assertEquals(3, messages.size());
+        String reference = messages.get(1).content();
+        assertFalse(reference.contains("key=null"));
+        assertTrue(reference.contains("type=event"));
+        assertTrue(reference.contains("value=下周三要参加后端面试"));
+        assertTrue(reference.contains("memoryId=12"));
+        assertTrue(reference.contains("source=message#88"));
+        assertWithinInputBudget(messages, 4096, 2048);
+    }
+
     private Memory activeMemory(long id, String key, String content) {
         String type = key.startsWith("profile.") ? "profile" : "preference";
         return new Memory(

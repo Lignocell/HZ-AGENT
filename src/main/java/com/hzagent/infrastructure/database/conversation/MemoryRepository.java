@@ -28,11 +28,8 @@ public interface MemoryRepository extends CrudRepository<Memory, Long> {
     @Query("update memory set status='deleted',version=version+1 where id=:id and user_id=:userId and status<>'deleted'")
     void deleteMemoriesById(@Param("id") Long id, @Param("userId") Long userId);
 
-    @Query("select * from memory where  user_id=:userId and active_key in (:memoryKeys) order by memory_key")
-    List<Memory> findActiveByKeys(
-            @Param("userId") Long userId,
-            @Param("memoryKeys") Collection<String> memoryKeys
-    );
+    @Query("select * from memory where user_id=:userId and active_key in (:memoryKeys) order by memory_key")
+    List<Memory> findActiveByKeys(@Param("userId") Long userId, @Param("memoryKeys") Collection<String> memoryKeys);
 
     //查询当前消息以前有没有生成保存过记忆
     @Query("select * from memory where user_id=:userId and source_message_id=:sourceMessageId order by id for update ")
@@ -56,4 +53,12 @@ public interface MemoryRepository extends CrudRepository<Memory, Long> {
     @Modifying
     @Query("update memory set status='superseded' ,version=version+1 where id=:id and user_id=:userId and status='active'")
     int markSuperseded(@Param("id") Long id, @Param("userId") Long userId);
+
+    //根据id列表批量查询记忆
+    @Query("select * from memory where user_id=:userId and status='active' and id in (:ids)")
+    List<Memory> findActiveByIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
+
+    //查询用户的所有有效记忆
+    @Query("select * from memory where user_id=:userId and status='active' order by id")
+    List<Memory> findActiveByUserId(@Param("userId") Long userId);
 }

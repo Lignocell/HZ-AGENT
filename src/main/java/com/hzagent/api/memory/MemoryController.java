@@ -1,10 +1,7 @@
 package com.hzagent.api.memory;
 
 import com.hzagent.api.conversation.ConversationView;
-import com.hzagent.application.memory.MemoryConflictionException;
-import com.hzagent.application.memory.MemoryExtractionResult;
-import com.hzagent.application.memory.MemoryExtractionService;
-import com.hzagent.application.memory.MemoryService;
+import com.hzagent.application.memory.*;
 
 import com.hzagent.application.model.ModelBusyException;
 import com.hzagent.application.model.ModelInvocationException;
@@ -24,10 +21,12 @@ import java.util.Map;
 public class MemoryController {
     private final MemoryService memoryService;
     private final MemoryExtractionService memoryExtractionService;
+    private final MemoryIndexWorker memoryIndexWorker;
 
-    public MemoryController(MemoryService memoryService, MemoryExtractionService memoryExtractionService) {
+    public MemoryController(MemoryService memoryService, MemoryExtractionService memoryExtractionService, MemoryIndexWorker memoryIndexWorker) {
         this.memoryService = memoryService;
         this.memoryExtractionService = memoryExtractionService;
+        this.memoryIndexWorker = memoryIndexWorker;
     }
 
     @PostMapping
@@ -99,6 +98,12 @@ public class MemoryController {
                 conversation.createdAt().toInstant(ZoneOffset.UTC),
                 conversation.updatedAt().toInstant(ZoneOffset.UTC)
         );
+    }
+
+    @PostMapping("/reindex")
+    public Map<String, Integer> rebuildIndex() {
+        int indexCount = memoryIndexWorker.rebuildAllMemoryVectors();
+        return Map.of("indexCount", indexCount);
     }
 }
 

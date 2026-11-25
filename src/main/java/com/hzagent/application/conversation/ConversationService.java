@@ -6,10 +6,7 @@ import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.MemoryExtractionTask;
 import com.hzagent.domain.conversation.Message;
-import com.hzagent.infrastructure.database.conversation.ConversationRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryExtractionTaskRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
-import com.hzagent.infrastructure.database.conversation.MessageRepository;
+import com.hzagent.infrastructure.database.conversation.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -40,13 +37,15 @@ public class ConversationService {
     private final MemoryRepository memoryRepository;
     private final MemoryExtractionTaskRepository memoryExtractionTaskRepository;
     private final MemorySettingService settingService;
+    private final MemoryIndexTaskRepository memoryIndexTaskRepository;
 
-    public ConversationService(ConversationRepository conversationRepository, MessageRepository messageRepository, MemoryRepository memoryRepository, MemoryExtractionTaskRepository memoryExtractionTaskRepository, MemorySettingService settingService) {
+    public ConversationService(ConversationRepository conversationRepository, MessageRepository messageRepository, MemoryRepository memoryRepository, MemoryExtractionTaskRepository memoryExtractionTaskRepository, MemorySettingService settingService, MemoryIndexTaskRepository memoryIndexTaskRepository) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.memoryRepository = memoryRepository;
         this.memoryExtractionTaskRepository = memoryExtractionTaskRepository;
         this.settingService = settingService;
+        this.memoryIndexTaskRepository = memoryIndexTaskRepository;
     }
 
     //创建会话
@@ -76,6 +75,7 @@ public class ConversationService {
         //先删除提取记忆的任务
         memoryExtractionTaskRepository.cancelBySourceConversation(id, LOCAL_USER_ID);
         memoryRepository.deleteMemoryBySourceConversation(id, LOCAL_USER_ID);
+        memoryIndexTaskRepository.enqueueByDeletedConversation(id, LOCAL_USER_ID);
         conversationRepository.deleteMessages(id);
         int deletedCount = conversationRepository.deleteOwnedById(id, LOCAL_USER_ID);
         if (deletedCount != 1) {  //删除失败，事务回滚

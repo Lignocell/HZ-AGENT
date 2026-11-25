@@ -60,14 +60,7 @@ public class MemoryExtractionService {
     private final Map<String, Object> outputSchema;
 
 
-    public MemoryExtractionService(
-            TextGenerationClient modelClient,
-            ModelGenerationGate modelGate,
-            MemoryDraftValidator validator,
-            JsonMapper jsonMapper,
-            ScheduledExecutorService timeoutScheduler,
-            MessageRepository messageRepository,
-            MemoryService memoryService
+    public MemoryExtractionService(TextGenerationClient modelClient, ModelGenerationGate modelGate, MemoryDraftValidator validator, JsonMapper jsonMapper, ScheduledExecutorService timeoutScheduler, MessageRepository messageRepository, MemoryService memoryService
     ) {
         this.modelClient = modelClient;
         this.modelGate = modelGate;

@@ -62,9 +62,14 @@ public class ContextAssembler {
             int previousLength = memoryText.length();
             //判断来源
             String source = memory.sourceMessageId() == null ? "manual" : "message#" + memory.sourceMessageId();
-            memoryText.append("- key=").append(memory.memoryKey())
-                    .append(", value=").append(memory.content())
-                    .append(" [memoryId=").append(memory.id())
+            if (memory.memoryKey() != null && !memory.memoryKey().isBlank()) {
+                memoryText.append("- key=").append(memory.memoryKey())
+                        .append(", value=").append(memory.content());
+            } else {
+                memoryText.append("- type=").append(memory.type())
+                        .append(", value=").append(memory.content());
+            }
+            memoryText.append(" [memoryId=").append(memory.id())
                     .append(", source=").append(source).append("]\n");
             //把整块记忆toString，为了计算当前的开销
             long candidateTokens = estimateMessageTokens(memoryText.toString());

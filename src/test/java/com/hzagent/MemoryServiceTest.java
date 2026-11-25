@@ -7,6 +7,7 @@ import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.Memory;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
+import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
 import com.hzagent.infrastructure.database.conversation.MemoryRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,11 @@ class MemoryServiceTest {
     private final ConversationRepository conversations = mock(
             ConversationRepository.class, withSettings().mockMaker(MockMakers.PROXY)
     );
+    private final MemoryIndexTaskRepository indexTasks = mock(
+            MemoryIndexTaskRepository.class, withSettings().mockMaker(MockMakers.PROXY)
+    );
     private final MemoryService service = new MemoryService(
-            memories, messages, conversations
+            memories, messages, conversations, indexTasks
     );
 
     @Test
@@ -122,6 +126,7 @@ class MemoryServiceTest {
                 .thenReturn(List.of())
                 .thenReturn(List.of(saved));
         when(memories.markSuperseded(current.id(), USER_ID)).thenReturn(1);
+        when(memories.save(any(Memory.class))).thenReturn(saved);
 
         List<Memory> result = service.saveDraft(SOURCE_ID, List.of(
                 new MemoryDraft(
@@ -131,9 +136,11 @@ class MemoryServiceTest {
         ));
 
         ArgumentCaptor<Memory> inserted = ArgumentCaptor.forClass(Memory.class);
-        InOrder writes = inOrder(memories);
+        InOrder writes = inOrder(memories, indexTasks);
         writes.verify(memories).markSuperseded(current.id(), USER_ID);
+        writes.verify(indexTasks).enqueue(USER_ID, current.id(), current.version() + 1);
         writes.verify(memories).save(inserted.capture());
+        writes.verify(indexTasks).enqueue(USER_ID, saved.id(), saved.version());
         assertEquals("不喜欢咖啡，喜欢茶", inserted.getValue().content());
         assertEquals(Long.valueOf(SOURCE_ID), inserted.getValue().sourceMessageId());
         assertEquals(source, inserted.getValue().evidence());
@@ -171,7 +178,11 @@ class MemoryServiceTest {
                 "active", CREATED_AT.minusMinutes(1)
         );
         prepareExistingFact(current);
+        Memory saved = memory(
+                29L, "preference", "preference.reply_style", "详细", SOURCE_ID, "active"
+        );
         when(memories.markSuperseded(current.id(), USER_ID)).thenReturn(1);
+        when(memories.save(any(Memory.class))).thenReturn(saved);
 
         service.saveDraft(SOURCE_ID, List.of(
                 new MemoryDraft(
@@ -179,9 +190,11 @@ class MemoryServiceTest {
                 )
         ));
 
-        InOrder writes = inOrder(memories);
+        InOrder writes = inOrder(memories, indexTasks);
         writes.verify(memories).markSuperseded(current.id(), USER_ID);
+        writes.verify(indexTasks).enqueue(USER_ID, current.id(), current.version() + 1);
         writes.verify(memories).save(any(Memory.class));
+        writes.verify(indexTasks).enqueue(USER_ID, saved.id(), saved.version());
     }
 
     @Test
@@ -319,6 +332,7 @@ class MemoryServiceTest {
                 .thenReturn(List.of(saved));
         when(memories.findActiveMemoryByKeyForUpdate(USER_ID, "profile.name"))
                 .thenReturn(Optional.empty());
+        when(memories.save(any(Memory.class))).thenReturn(saved);
 
         List<Memory> result = service.saveDraft(SOURCE_ID, List.of(
                 new MemoryDraft("profile", "profile.name", "  小舟  ", source, false)
@@ -326,6 +340,7 @@ class MemoryServiceTest {
 
         ArgumentCaptor<Memory> inserted = ArgumentCaptor.forClass(Memory.class);
         verify(memories).save(inserted.capture());
+        verify(indexTasks).enqueue(USER_ID, saved.id(), saved.version());
         Memory row = inserted.getValue();
         assertNull(row.id());
         assertEquals(Long.valueOf(USER_ID), row.userId());

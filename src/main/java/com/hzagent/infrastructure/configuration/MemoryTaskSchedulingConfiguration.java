@@ -18,4 +18,11 @@ public class MemoryTaskSchedulingConfiguration {
         scheduler.setThreadNamePrefix("memory-extraction-");
         return scheduler;
     }
+    @Bean
+    public ThreadPoolTaskScheduler memoryIndexScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("memory-index-");
+        return scheduler;
+    }
 }
