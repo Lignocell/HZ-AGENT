@@ -1,0 +1,122 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--page);
+}
+
+/* 独立作用域使过渡快照可以使用新主题，而真实页面仍保留旧主题。 */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  /* Claude 暖纸美学 + 苹果液态玻璃 */
+  --page: #f5f4ed;
+  --surface: #faf9f5;
+  --glass: rgb(250 249 245 / 72%);
+  --glass-strong: rgb(250 249 245 / 90%);
+  --glass-edge: rgb(255 255 255 / 74%);
+  --ink: #141413;
+  --ink-warm: #4d4c48;
+  --muted: #5e5d59;
+  --faint: #87867f;
+  --line: #e8e6dc;
+  --line-cream: #f0eee6;
+  --line-soft: rgb(135 134 127 / 14%);
+  --ring-warm: #d1cfc5;
+  --ring-deep: #c2c0b6;
+  --accent: #c96442;
+  --accent-hover: #b55636;
+  --accent-soft: #f5e6de;
+  --accent-faint: rgb(201 100 66 / 9%);
+  --primary-bg: #c96442;
+  --primary-hover: #b55636;
+  --primary-ink: #faf9f5;
+  --danger-bg: #b53333;
+  --danger-hover: #9e2b2b;
+  --sand: #e8e6dc;
+  --sage: #5c7156;
+  --sage-soft: #eaece3;
+  --danger: #b53333;
+  --warning: #b46514;
+  --warning-surface: #f8efde;
+  --shadow: 0 4px 24px rgb(20 20 19 / 5%), 0 0 0 1px rgb(209 207 197 / 34%), inset 0 1px 0 rgb(255 255 255 / 78%);
+  --shadow-elevated: 0 10px 30px rgb(20 20 19 / 7.5%), 0 0 0 1px rgb(209 207 197 / 46%), inset 0 1px 0 rgb(255 255 255 / 84%);
+  --art-sand: #e8e6dc;
+  --art-paper: #faf9f5;
+  --art-clay: #d97757;
+  --art-sage: #73846b;
+  --ambient-clay-opacity: .42;
+  --ambient-sage-opacity: .33;
+  --ambient-sand-opacity: .28;
+  --grain-opacity: .11;
+  --code-bg: #f0eee6;
+  --code-toolbar: #e8e6dc;
+  --hl-keyword: #c96442;
+  --hl-string: #4f6b4b;
+  --hl-comment: #87867f;
+  --hl-number: #b46514;
+  --hl-type: #8c5642;
+  --hl-func: #5e5543;
+  --hl-attr: #9e5b34;
+  --hl-tag: #c96442;
+  --serif: Georgia, "Iowan Old Style", "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --mono: "JetBrains Mono", "Cascadia Code", Consolas, Menlo, monospace;
+}
+
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+  /* 橄榄暖炭夜读 + 暗调液态玻璃 */
+  --page: #191917;
+  --surface: #252523;
+  --glass: rgb(37 37 35 / 74%);
+  --glass-strong: rgb(42 42 39 / 92%);
+  --glass-edge: rgb(250 249 245 / 9%);
+  --ink: #faf9f5;
+  --ink-warm: #e5e2d8;
+  --muted: #b0aea5;
+  --faint: #87867f;
+  --line: #30302e;
+  --line-cream: #30302e;
+  --line-soft: rgb(250 249 245 / 9%);
+  --ring-warm: #3e3e3a;
+  --ring-deep: #4e4e48;
+  --accent: #d97757;
+  --accent-hover: #e58a6c;
+  --accent-soft: #3d2a22;
+  --accent-faint: rgb(217 119 87 / 13%);
+  --primary-bg: #c96442;
+  --primary-hover: #d97757;
+  --primary-ink: #faf9f5;
+  --danger-bg: #b5453d;
+  --danger-hover: #c9554d;
+  --sand: #30302e;
+  --sage: #a7b89a;
+  --sage-soft: #2c3329;
+  --danger: #e5857e;
+  --warning: #d9a04e;
+  --warning-surface: #332c20;
+  --shadow: 0 6px 28px rgb(0 0 0 / 20%), 0 0 0 1px rgb(250 249 245 / 5%), inset 0 1px 0 rgb(250 249 245 / 6%);
+  --shadow-elevated: 0 12px 36px rgb(0 0 0 / 28%), 0 0 0 1px rgb(250 249 245 / 7%), inset 0 1px 0 rgb(250 249 245 / 8%);
+  --art-sand: #47443c;
+  --art-paper: #30302e;
+  --art-clay: #c96442;
+  --art-sage: #94a587;
+  --ambient-clay-opacity: .12;
+  --ambient-sage-opacity: .09;
+  --ambient-sand-opacity: .08;
+  --grain-opacity: .06;
+  --code-bg: #1e1e1c;
+  --code-toolbar: #2a2a27;
+  --hl-keyword: #d97757;
+  --hl-string: #a8bd98;
+  --hl-comment: #87867f;
+  --hl-number: #dfa860;
+  --hl-type: #d4a28c;
+  --hl-func: #c9bd9b;
+  --hl-attr: #d69b72;
+  --hl-tag: #d97757;
+}

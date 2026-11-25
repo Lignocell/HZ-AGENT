@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { renderMarkdown } from '../src/services/markdown.ts'
+import { renderMarkdown, renderMarkdownBlocks } from '../src/services/markdown.ts'
+import { highlightCode } from '../src/services/codeHighlight.ts'
 
 test('渲染标题、粗体、列表、引用、表格、行内代码和删除线', () => {
   const html = renderMarkdown('# 会议记录\n\n**重点**与`requestId`，~~旧方案~~\n\n- 事项一\n- 事项二\n\n1. 第一步\n2. 第二步\n\n> 引用\n\n| 负责人 | 任务 |\n| --- | --- |\n| 小何 | 测试 |')
@@ -77,4 +78,33 @@ test('逐字到达的 Markdown 前缀都能解析，HTML 片段不变成可执�
     const html = renderMarkdown(prefix, true)
     assert.doesNotMatch(html, /<(?:img|script|iframe)\b/i)
   }
+})
+
+test('按块渲染保持已完成段落稳定，且末尾块正确携带光标', () => {
+  const before = renderMarkdownBlocks('# 标题\n\n第一段正文。\n\n第二段', true)
+  const after = renderMarkdownBlocks('# 标题\n\n第一段正文。\n\n第二段继续输入', true)
+  assert.equal(before.length, 3)
+  assert.equal(after.length, 3)
+  assert.equal(before[0], after[0])
+  assert.equal(before[1], after[1])
+  assert.notEqual(before[2], after[2])
+  assert.match(after[2], /第二段继续输入<span class="typing-caret"[^>]*><\/span><\/p>/)
+})
+
+test('代码高亮保留原文字符且严格转义 HTML/脚本内容', () => {
+  const htmlCode = '<iframe src="https://tracker.example/frame" onclick=alert(1)></iframe>'
+  const highlightedHtml = highlightCode(htmlCode, 'html')
+  assert.doesNotMatch(highlightedHtml, /<(?:iframe|script|img)\b/i)
+  assert.ok(highlightedHtml.includes('class="hl-tag"'))
+  assert.ok(highlightedHtml.includes('&lt;'))
+  assert.ok(highlightedHtml.includes('&gt;'))
+
+  const javaCode = 'String title = "**原样**"; // 注释\nint n = 42;'
+  const highlightedJava = highlightCode(javaCode, 'java')
+  assert.ok(highlightedJava.includes('hl-type'))
+  assert.ok(highlightedJava.includes('hl-string'))
+  assert.ok(highlightedJava.includes('hl-comment'))
+  assert.ok(highlightedJava.includes('hl-number'))
+  const stripped = highlightedJava.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&#39;/g, "'")
+  assert.equal(stripped, javaCode)
 })

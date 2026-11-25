@@ -1,7 +1,16 @@
 import { reactive, watch } from 'vue'
 
 export type Theme = 'light' | 'dark'
-const defaults = { enterToSend: true, fontSize: 'standard' as 'standard' | 'large', theme: 'light' as Theme, ambientMotion: true, themeSound: false, soundVolume: 0.3 }
+const defaults = {
+  enterToSend: true,
+  fontSize: 'standard' as 'standard' | 'large',
+  theme: 'light' as Theme,
+  ambientMotion: true,
+  themeSound: false,
+  soundVolume: 0.3,
+  sidebarCollapsed: false,
+}
+
 function readPreferences() {
   try {
     const stored = JSON.parse(localStorage.getItem('hz-agent.preferences') || '{}')
@@ -12,6 +21,7 @@ function readPreferences() {
       ambientMotion: typeof stored.ambientMotion === 'boolean' ? stored.ambientMotion : defaults.ambientMotion,
       themeSound: typeof stored.themeSound === 'boolean' ? stored.themeSound : defaults.themeSound,
       soundVolume: typeof stored.soundVolume === 'number' && Number.isFinite(stored.soundVolume) ? Math.max(0, Math.min(1, stored.soundVolume)) : defaults.soundVolume,
+      sidebarCollapsed: typeof stored.sidebarCollapsed === 'boolean' ? stored.sidebarCollapsed : defaults.sidebarCollapsed,
     }
   } catch { return { ...defaults } }
 }

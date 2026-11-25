@@ -1,0 +1,570 @@
+@media (min-width: 1600px) {
+  .app-shell {
+    padding: 24px;
+    gap: 24px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar {
+    margin-left: -24px;
+  }
+
+  .sidebar {
+    width: 278px;
+    padding: 28px 19px 18px;
+  }
+
+  .welcome {
+    width: min(100% - 100px, 800px);
+    padding-bottom: 36px;
+  }
+
+  .welcome h1 {
+    font-size: 58px;
+  }
+
+  .welcome-description {
+    font-size: 15.5px;
+    margin-bottom: 34px;
+  }
+
+  .suggestion-card {
+    min-height: 144px;
+  }
+
+  .composer-area,
+  .message-list {
+    width: min(100% - 100px, 860px);
+  }
+
+  .composer-area {
+    padding-bottom: 28px;
+  }
+
+  .page-workspace {
+    padding-top: 56px;
+  }
+}
+
+@media (max-height: 780px) and (min-width: 761px) {
+  .sidebar {
+    padding-top: 20px;
+  }
+
+  .brand {
+    margin-bottom: 18px;
+  }
+
+  .new-chat-button {
+    margin-bottom: 14px;
+  }
+
+  .sidebar-divider {
+    margin-bottom: 12px;
+  }
+
+  .sidebar-editorial {
+    display: none;
+  }
+
+  .welcome {
+    padding: 22px 0 18px;
+  }
+
+  .welcome-signature {
+    margin-bottom: 16px;
+  }
+
+  .welcome-description {
+    margin: 16px 0 22px;
+  }
+
+  .suggestion-card {
+    min-height: 118px;
+    padding: 15px 16px;
+  }
+
+  .suggestion-card strong {
+    margin-top: 12px;
+  }
+
+  .welcome-footnote {
+    margin-top: 16px;
+  }
+
+  .composer-area {
+    padding-bottom: 16px;
+  }
+}
+
+@media (max-width: 1150px) {
+  .app-shell {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar {
+    margin-left: -12px;
+  }
+
+  .sidebar {
+    width: 238px;
+    padding-inline: 13px;
+  }
+
+  .topbar {
+    padding-inline: 20px;
+  }
+
+  .welcome,
+  .composer-area,
+  .message-list {
+    width: calc(100% - 48px);
+  }
+
+  .welcome h1 {
+    font-size: 39px;
+  }
+
+  .suggestion-card {
+    padding-inline: 14px;
+  }
+
+  .suggestion-description {
+    font-size: 11.5px;
+  }
+
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-aside {
+    display: none;
+  }
+
+  .memory-overview {
+    gap: 17px;
+    padding-inline: 20px;
+  }
+
+  .overview-stat {
+    padding-left: 17px;
+    min-width: 60px;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+  }
+
+  .page-heading > .button {
+    padding-inline: 13px;
+    font-size: 13px;
+  }
+}
+
+/* 保留窄窗口的基础可用性，不增加独立的移动端导航或页面版本。 */
+@media (max-width: 760px) {
+  .app-shell {
+    padding: 0;
+    gap: 0;
+  }
+
+  .main-panel {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .desktop-sidebar-toggle {
+    display: none;
+  }
+
+  .sidebar,
+  .app-shell.sidebar-collapsed .sidebar {
+    position: fixed;
+    inset: 10px auto 10px 10px;
+    width: 268px;
+    padding: 22px 15px 15px;
+    margin-left: 0;
+    border: 1px solid var(--glass-edge);
+    opacity: 1;
+    pointer-events: auto;
+    overflow: visible;
+    z-index: 21;
+    transform: translateX(calc(-100% - 20px));
+    transition: transform .2s ease;
+    background: var(--glass-strong);
+  }
+
+  .sidebar.is-open,
+  .app-shell.sidebar-collapsed .sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .sidebar-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgb(37 32 24 / 24%);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+
+  .sidebar-editorial {
+    display: none;
+  }
+
+  .conversation-delete {
+    opacity: 1;
+  }
+
+  .topbar {
+    min-height: 60px;
+    gap: 10px;
+    padding: 0 14px;
+  }
+
+  .mobile-menu {
+    display: inline-flex;
+  }
+
+  .breadcrumbs {
+    flex: 1;
+    gap: 8px;
+  }
+
+  .breadcrumbs > span,
+  .breadcrumbs > svg {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+  }
+
+  .local-badge {
+    font-size: 10.5px;
+    padding: 4px 8px;
+  }
+
+  .generation-pill {
+    max-width: 112px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .welcome {
+    width: calc(100% - 34px);
+    padding: 26px 0 22px;
+  }
+
+  .welcome-signature {
+    gap: 9px;
+    margin-bottom: 18px;
+  }
+
+  .welcome-signature > span {
+    font-size: 9.5px;
+    letter-spacing: .07em;
+  }
+
+  .welcome-signature .companion-sun {
+    width: 36px;
+    height: 36px;
+  }
+
+  .welcome h1 {
+    font-size: 33px;
+    line-height: 1.42;
+  }
+
+  .welcome h1 > span {
+    display: block;
+  }
+
+  .welcome-description {
+    font-size: 13px;
+    margin: 16px 0 20px;
+  }
+
+  .suggestion-grid {
+    gap: 8px;
+  }
+
+  .suggestion-card {
+    min-height: 118px;
+    padding: 13px 10px;
+    border-radius: 14px;
+  }
+
+  .suggestion-card strong {
+    font-size: 12px;
+    margin-top: 13px;
+  }
+
+  .suggestion-card > svg:first-of-type {
+    width: 17px;
+    height: 17px;
+  }
+
+  .suggestion-description {
+    grid-column: 1 / -1;
+    max-width: 96px;
+    font-size: 10.5px;
+    line-height: 1.55;
+  }
+
+  .suggestion-card > svg:last-child {
+    display: none;
+  }
+
+  .welcome-footnote {
+    font-size: 10.5px;
+    line-height: 1.65;
+  }
+
+  .composer-area {
+    width: calc(100% - 28px);
+    padding: 10px 0 max(16px, env(safe-area-inset-bottom));
+  }
+
+  .composer {
+    padding: 13px 14px 10px;
+    border-radius: 18px;
+  }
+
+  .composer textarea {
+    font-size: 14px;
+    min-height: 38px;
+  }
+
+  .composer-caption {
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 9px;
+    font-size: 10px;
+  }
+
+  .keyboard-hint {
+    display: none;
+  }
+
+  .temporary-actions {
+    gap: 8px;
+  }
+
+  .temporary-actions .text-button {
+    font-size: 11px;
+  }
+
+  .composer-mode,
+  .character-count {
+    font-size: 10.5px;
+  }
+
+  .message-list {
+    width: calc(100% - 30px);
+    padding-top: 22px;
+  }
+
+  .message {
+    gap: 10px;
+  }
+
+  .message-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .message-avatar > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .message-user .message-body {
+    max-width: 91%;
+  }
+
+  .message-user-bubble {
+    padding: 11px 14px;
+  }
+
+  .message-user-actions {
+    opacity: 1;
+  }
+
+  .message-content {
+    font-size: 14px;
+  }
+
+  .message-details {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .message-details .request-id {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .message-footer {
+    gap: 8px;
+  }
+
+  .page-workspace {
+    padding: 36px 18px 28px;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+
+  .page-heading h1 {
+    font-size: 27px;
+  }
+
+  .page-heading > div > p:last-child {
+    font-size: 12.5px;
+  }
+
+  .page-heading > .button {
+    min-height: 38px;
+  }
+
+  .memory-overview {
+    flex-wrap: wrap;
+    gap: 18px;
+    padding: 18px;
+  }
+
+  .overview-intro {
+    flex-basis: 100%;
+  }
+
+  .overview-stat {
+    flex: 1;
+    padding: 0;
+    border: 0;
+  }
+
+  .overview-stat + .overview-stat {
+    border-left: 1px solid var(--line-soft);
+  }
+
+  .tabs {
+    gap: 22px;
+  }
+
+  .tabs button {
+    font-size: 13px;
+  }
+
+  .memory-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .memory-filter-row {
+    gap: 8px;
+  }
+
+  .search-field {
+    padding-inline: 10px;
+  }
+
+  .empty-state {
+    padding-inline: 15px;
+  }
+
+  .empty-state h2 {
+    font-size: 20px;
+  }
+
+  .settings-card {
+    padding: 20px 16px 6px;
+  }
+
+  .setting-row {
+    gap: 14px;
+  }
+
+  .setting-row strong {
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+
+  .setting-row p {
+    font-size: 11.5px;
+  }
+
+  .setting-text p {
+    font-size: 12px;
+  }
+
+  .theme-options {
+    gap: 8px;
+  }
+
+  .theme-option {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .theme-option small {
+    font-size: 10.5px;
+  }
+
+  .theme-swatch {
+    width: 30px;
+    height: 34px;
+    padding: 6px;
+  }
+
+  .theme-option > svg {
+    width: 14px;
+  }
+
+  .toast-stack {
+    width: calc(100% - 28px);
+  }
+
+  .ambient-orb {
+    width: 92vw;
+  }
+
+  .ambient-orb.clay {
+    top: -8%;
+  }
+
+  .ambient-orb.sage {
+    bottom: -8%;
+  }
+}
+
+@supports not (backdrop-filter: blur(16px)) {
+  .sidebar,
+  .composer,
+  .suggestion-card,
+  .memory-overview,
+  .memory-card,
+  .settings-card,
+  .dialog,
+  .toast,
+  .latest-button {
+    background: var(--surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

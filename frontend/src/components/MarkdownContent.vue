@@ -1,12 +1,38 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue'
-import { renderMarkdown } from '../services/markdown'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { renderMarkdownBlocks } from '../services/markdown'
 
 const props = defineProps<{ content: string; showCaret?: boolean }>()
 const emit = defineEmits<{ copyError: [] }>()
-// v-html 仅接收受控解析器的输出：原始 HTML 禁用、代码转义、链接协议受限。
-const html = computed(() => renderMarkdown(props.content, props.showCaret))
+const container = ref<HTMLElement>()
+let previousBlocks: string[] = []
 const copyTimers = new Map<HTMLButtonElement, ReturnType<typeof setTimeout>>()
+
+function htmlToElement(html: string): ChildNode | null {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  return template.content.firstElementChild || template.content.firstChild
+}
+
+// 增量修补顶层块：流式输出时只更新末尾变化块，前面段落与代码块保持原 DOM，不打断划词与复制反馈。
+function syncBlocks() {
+  const root = container.value
+  if (!root) return
+  const nextBlocks = renderMarkdownBlocks(props.content, props.showCaret, true)
+
+  let prefix = 0
+  const minLength = Math.min(previousBlocks.length, nextBlocks.length)
+  while (prefix < minLength && previousBlocks[prefix] === nextBlocks[prefix]) prefix++
+
+  while (root.childNodes.length > prefix) {
+    root.lastChild?.remove()
+  }
+  for (let index = prefix; index < nextBlocks.length; index++) {
+    const node = htmlToElement(nextBlocks[index])
+    if (node) root.appendChild(node)
+  }
+  previousBlocks = nextBlocks
+}
 
 async function copyCode(event: MouseEvent) {
   const button = event.target instanceof Element
@@ -17,7 +43,6 @@ async function copyCode(event: MouseEvent) {
 
   try {
     await navigator.clipboard.writeText(code.textContent || '')
-    // 流式更新可能已替换这段 HTML，只给仍在页面上的按钮显示反馈。
     if (!button.isConnected) return
     const previous = copyTimers.get(button)
     if (previous !== undefined) clearTimeout(previous)
@@ -33,9 +58,11 @@ async function copyCode(event: MouseEvent) {
   } catch { emit('copyError') }
 }
 
+onMounted(syncBlocks)
+watch(() => [props.content, props.showCaret], syncBlocks)
 onBeforeUnmount(() => { copyTimers.forEach(clearTimeout); copyTimers.clear() })
 </script>
 
 <template>
-  <div class="markdown-content" @click="copyCode" v-html="html"></div>
+  <div ref="container" class="markdown-content" @click="copyCode"></div>
 </template>

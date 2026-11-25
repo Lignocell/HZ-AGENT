@@ -131,6 +131,13 @@ export function useThemeReveal(source: Ref<HTMLElement | undefined>, options: Th
     settle()
   }
 
+  function setTheme(theme: Theme) {
+    if (active) settle(false, false)
+    if (theme === options.getTheme()) return
+    commitTheme(theme)
+    sound(adapter => adapter.stop())
+  }
+
   function changeTheme(theme: Theme, event?: MouseEvent) {
     if (active) {
       const pending = active.theme
@@ -140,9 +147,11 @@ export function useThemeReveal(source: Ref<HTMLElement | undefined>, options: Th
     }
     if (theme === options.getTheme()) return
     const root = source.value
-    // 快照不承诺复制媒体帧或 Shadow DOM；动态聊天和原生顶层弹窗直接切换。
+    // 快照不承诺复制媒体帧或 Shadow DOM；动态聊天、原生顶层弹窗及超长 DOM 树直接切换以防卡顿。
+    const allNodes = root ? root.querySelectorAll('*') : []
     const unsupported = root?.querySelector('canvas, video, iframe, dialog[open], .typing-caret')
-      || root && [...root.querySelectorAll('*')].some(node => node.shadowRoot)
+      || allNodes.length > 2500
+      || [...allNodes].some(node => node.shadowRoot)
     // 例如移动端侧栏正在滑入时，不把仍在移动的布局当作静态快照。
     const moving = root?.querySelector('.sidebar')?.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'transform' && animation.playState === 'running')
     if (!root || reducedMotion.matches || options.shouldSkip() || document.hidden || unsupported || moving || !CSS.supports('clip-path', 'url(#hz-liquid-support)')) {
@@ -205,5 +214,5 @@ export function useThemeReveal(source: Ref<HTMLElement | undefined>, options: Th
     window.removeEventListener('pagehide', leave)
     reducedMotion.removeEventListener('change', motionChanged)
   })
-  return { changeTheme }
+  return { changeTheme, setTheme }
 }
