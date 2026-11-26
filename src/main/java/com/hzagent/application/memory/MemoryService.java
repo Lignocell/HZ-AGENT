@@ -1,11 +1,11 @@
 package com.hzagent.application.memory;
 
 import com.hzagent.domain.conversation.Conversation;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import com.hzagent.application.memory.extraction.MemoryDraftValidator;
+import com.hzagent.application.memory.extraction.MemoryExtractionResult;
 
 @Service
 public class MemoryService {
@@ -44,33 +46,33 @@ public class MemoryService {
         try {
             saved = memoryRepository.save(memory);
         } catch (DuplicateKeyException exception) {
-            throw new MemoryConflictionException("该字段已有记忆，或相同事件已存在，请查看已有记录", exception);
+            throw new MemoryConflictException("该字段已有记忆，或相同事件已存在，请查看已有记录", exception);
         }
-        Memory savedMemory = memoryRepository.findMemoryByIdAndUserId(saved.id(), LOCAL_USER_ID).orElseThrow(() -> new IllegalStateException("记忆保存后读取失败"));
+        Memory savedMemory = memoryRepository.findByIdAndUserId(saved.id(), LOCAL_USER_ID).orElseThrow(() -> new IllegalStateException("记忆保存后读取失败"));
         memoryIndexTaskRepository.enqueue(LOCAL_USER_ID, savedMemory.id(), savedMemory.version());
         return savedMemory;
     }
 
     //管理页面需要查看有效、待确认记忆和历史记录
     public List<Memory> listMemories() {
-        return memoryRepository.findMemoryByUserId(LOCAL_USER_ID);
+        return memoryRepository.findByUserId(LOCAL_USER_ID);
     }
 
     //查询时同时进行鉴权
-    public Optional<Memory> checkOwnedMemory(Long id) {
+    public Optional<Memory> findOwnedMemory(Long id) {
         if (id == null || id <= 0) {
             throw new IllegalArgumentException("记忆编号必须大于0");
         }
-        return memoryRepository.findMemoryByIdAndUserId(id, LOCAL_USER_ID);
+        return memoryRepository.findByIdAndUserId(id, LOCAL_USER_ID);
     }
 
     @Transactional
     public boolean deleteMemory(Long id) {
-        if (checkOwnedMemory(id).isEmpty()) {
+        if (findOwnedMemory(id).isEmpty()) {
             return false;
         }
-        memoryRepository.deleteMemoriesById(id, LOCAL_USER_ID);
-        memoryRepository.findMemoryByIdAndUserId(id, LOCAL_USER_ID)
+        memoryRepository.softDeleteById(id, LOCAL_USER_ID);
+        memoryRepository.findByIdAndUserId(id, LOCAL_USER_ID)
                 .ifPresent(deleted->memoryIndexTaskRepository.enqueue(LOCAL_USER_ID, deleted.id(), deleted.version()));
         return true;
     }
@@ -97,7 +99,7 @@ public class MemoryService {
         conversationRepository.findOwnedByIdForUpdate(source.conversationId(), LOCAL_USER_ID)
                 .filter(conversation -> !conversation.deleted())
                 .orElseThrow(() -> new IllegalArgumentException("来源会话已删除"));
-        if (!memoryRepository.findBySource(LOCAL_USER_ID, source.id()).isEmpty()) {
+        if (!memoryRepository.findBySourceMessageIdForUpdate(LOCAL_USER_ID, source.id()).isEmpty()) {
             return List.of();
         }
         try {
@@ -109,7 +111,7 @@ public class MemoryService {
                     }
                 } else {
                     //如果存在相同的Key
-                    Optional<Memory> existing = memoryRepository.findActiveMemoryByKeyForUpdate(LOCAL_USER_ID, draft.memoryKey());
+                    Optional<Memory> existing = memoryRepository.findActiveByKeyForUpdate(LOCAL_USER_ID, draft.memoryKey());
                     if (existing.isPresent()) {
                         Memory currentMemory = existing.get();
                         //如果内容没有变
@@ -145,15 +147,15 @@ public class MemoryService {
                 memoryIndexTaskRepository.enqueue(LOCAL_USER_ID, saved.id(), saved.version());
             }
         } catch (DuplicateKeyException exception) {
-            throw new MemoryConflictionException("已有有效记忆与草稿冲突，本批结果未保存", exception);
+            throw new MemoryConflictException("已有有效记忆与草稿冲突，本批结果未保存", exception);
         }
         //重新从数据库中取出
-        return memoryRepository.findBySource(LOCAL_USER_ID, source.id());
+        return memoryRepository.findBySourceMessageIdForUpdate(LOCAL_USER_ID, source.id());
     }
 
     @Transactional(readOnly = true)
     public Optional<Conversation> findSourceConversation(Long memoryId) {
-        return checkOwnedMemory(memoryId)
+        return findOwnedMemory(memoryId)
                 .map(Memory::sourceMessageId)
                 .flatMap(messageRepository::findById)
                 .flatMap(message -> conversationRepository.findByIdAndUserIdAndDeletedFalse(message.conversationId(), LOCAL_USER_ID));

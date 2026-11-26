@@ -1,12 +1,13 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.vector;
 
-import com.hzagent.domain.conversation.Memory;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.domain.memory.Memory;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import com.hzagent.application.memory.MemoryService;
 
 /**
  * 聊天前组装记忆：固定画像是最高优先级+Qdrant召回语义补充+MySQL回查校验

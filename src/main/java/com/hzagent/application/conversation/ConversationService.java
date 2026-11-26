@@ -4,7 +4,7 @@ import com.hzagent.application.memory.MemorySettingService;
 import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.ConversationTurn;
-import com.hzagent.domain.conversation.MemoryExtractionTask;
+import com.hzagent.domain.memory.MemoryExtractionTask;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.*;
 import org.slf4j.Logger;
@@ -20,6 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import com.hzagent.domain.memory.Memory;
+import com.hzagent.infrastructure.database.memory.MemoryExtractionTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 
 @Service
 public class ConversationService {
@@ -73,9 +77,9 @@ public class ConversationService {
             return ConversationDeletionResult.GENERATING;
         }
         //先删除提取记忆的任务
-        memoryExtractionTaskRepository.cancelBySourceConversation(id, LOCAL_USER_ID);
-        memoryRepository.deleteMemoryBySourceConversation(id, LOCAL_USER_ID);
-        memoryIndexTaskRepository.enqueueByDeletedConversation(id, LOCAL_USER_ID);
+        memoryExtractionTaskRepository.cancelBySourceConversationId(id, LOCAL_USER_ID);
+        memoryRepository.softDeleteBySourceConversationId(id, LOCAL_USER_ID);
+        memoryIndexTaskRepository.enqueueForDeletedConversation(id, LOCAL_USER_ID);
         conversationRepository.deleteMessages(id);
         int deletedCount = conversationRepository.deleteOwnedById(id, LOCAL_USER_ID);
         if (deletedCount != 1) {  //删除失败，事务回滚
@@ -95,10 +99,10 @@ public class ConversationService {
         List<Message> messages;
         if (beforeSequence == null) {
             //首先先读取最近消息
-            messages = messageRepository.findLatest(conversationId, limit);
+            messages = messageRepository.findLatestByConversationId(conversationId, limit);
         } else {
             //如果存在顺序号
-            messages = messageRepository.findBeforeSequence(conversationId, beforeSequence, limit);
+            messages = messageRepository.findByConversationIdBeforeSequence(conversationId, beforeSequence, limit);
         }
         //复制查询结果，由于顺序号查询是倒序查询，但是呈现则需要反转顺序号*
         List<Message> orderedMessages = new ArrayList<>(messages);
@@ -144,7 +148,7 @@ public class ConversationService {
         }
         long userSequence = owned.get().nextSequence();
         long assistantSequence = Math.addExact(userSequence, 1L);  //防止溢出
-        int updated = conversationRepository.advancedNextSequenceByTwo(conversationId, LOCAL_USER_ID, userSequence);
+        int updated = conversationRepository.advanceNextSequenceByTwo(conversationId, LOCAL_USER_ID, userSequence);
         if (updated != 1) {
             throw new IllegalStateException("会话顺序更新失败");
         }
@@ -215,7 +219,7 @@ public class ConversationService {
             return GenerationCompletionResult.STATE_CONFLICT;
         }
         //将ai消息更新到数据库
-        int updated = messageRepository.completeAssistantMessage(conversationId, requestId.toString(), content, model);
+        int updated = messageRepository.markAssistantMessageCompleted(conversationId, requestId.toString(), content, model);
         if (updated == 0) {
             return GenerationCompletionResult.STATE_CONFLICT;
         }
@@ -223,7 +227,7 @@ public class ConversationService {
             throw new IllegalStateException("AI消息更新异常");
         }
         //将ai生成后的时间更新到最新
-        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        int timed = conversationRepository.touchUpdatedAt(conversationId, LOCAL_USER_ID);
         if (timed != 1) {
             throw new IllegalStateException("会话时间更新失败");
         }
@@ -282,14 +286,14 @@ public class ConversationService {
         if (!"generating".equals(stored.status())) {
             return false;
         }
-        int updated = messageRepository.failedAssistantMessage(partialContent, errorCode, conversationId, requestId.toString());
+        int updated = messageRepository.markAssistantMessageFailed(partialContent, errorCode, conversationId, requestId.toString());
         if (updated == 0) {
             return false;
         }
         if (updated != 1) {
             throw new IllegalStateException("生成失败保存的部分内容参数异常");
         }
-        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        int timed = conversationRepository.touchUpdatedAt(conversationId, LOCAL_USER_ID);
         if (timed != 1) {
             throw new IllegalStateException("会话时间更新失败");
         }
@@ -322,14 +326,14 @@ public class ConversationService {
         if (!"generating".equals(stored.status())) {
             return false;
         }
-        int updated = messageRepository.cancelAssistantMessage(conversationId, requestId.toString(), partialContent);
+        int updated = messageRepository.markAssistantMessageCancelled(conversationId, requestId.toString(), partialContent);
         if (updated == 0) {
             return false;
         }
         if (updated != 1) {
             throw new IllegalStateException("更新已经取消的AI消息时，记录数不正确");
         }
-        int timed = conversationRepository.updateTimeAt(conversationId, LOCAL_USER_ID);
+        int timed = conversationRepository.touchUpdatedAt(conversationId, LOCAL_USER_ID);
         if (timed != 1) {
             throw new IllegalStateException("会话更新时间失败");
         }
@@ -353,7 +357,7 @@ public class ConversationService {
     //启动时处理上一次没有结果的线程
     @Transactional
     public int interruptUnfinishGenerations() {
-        return messageRepository.interruptedAssistantMessage();
+        return messageRepository.markGeneratingAssistantMessagesInterrupted();
     }
 
     //读取AI可以使用的历史轮次

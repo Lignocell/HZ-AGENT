@@ -1,10 +1,10 @@
 package com.hzagent;
 
 import com.hzagent.application.memory.*;
-import com.hzagent.domain.conversation.Memory;
-import com.hzagent.domain.conversation.MemoryIndexTask;
-import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.domain.memory.Memory;
+import com.hzagent.domain.memory.MemoryIndexTask;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
@@ -16,6 +16,11 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.hzagent.application.memory.vector.EmbeddingClient;
+import com.hzagent.application.memory.vector.MemoryIndexTaskService;
+import com.hzagent.application.memory.vector.MemoryIndexWorker;
+import com.hzagent.application.memory.vector.MemoryVectorRecord;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
 
 class MemoryIndexWorkerTest {
 
@@ -46,7 +51,7 @@ class MemoryIndexWorkerTest {
         MemoryIndexTask task = pendingTask(100L, 10L, 1L, 0);
         claimTask(task);
         Memory active = memory(10L, "event", null, "下周三去参加后端面试", "active", 1L);
-        when(memoryRepository.findMemoryByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(active));
+        when(memoryRepository.findByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(active));
         when(embeddingClient.embedDocument(active.content())).thenReturn(DOC_VECTOR);
         when(embeddingClient.modelVersion()).thenReturn(EMBEDDING_VERSION);
 
@@ -67,7 +72,7 @@ class MemoryIndexWorkerTest {
         MemoryIndexTask task = pendingTask(101L, 10L, 2L, 0);
         claimTask(task);
         Memory deleted = memory(10L, "event", null, "已删除记忆", "deleted", 2L);
-        when(memoryRepository.findMemoryByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(deleted));
+        when(memoryRepository.findByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(deleted));
 
         worker.runNext();
 
@@ -82,7 +87,7 @@ class MemoryIndexWorkerTest {
         MemoryIndexTask staleTask = pendingTask(102L, 10L, 1L, 0);
         claimTask(staleTask);
         Memory newer = memory(10L, "event", null, "已删除记忆", "deleted", 2L);
-        when(memoryRepository.findMemoryByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(newer));
+        when(memoryRepository.findByIdAndUserId(10L, USER_ID)).thenReturn(Optional.of(newer));
 
         worker.runNext();
 
@@ -96,7 +101,7 @@ class MemoryIndexWorkerTest {
         MemoryIndexTask firstAttempt = pendingTask(103L, 20L, 1L, 0);
         claimTask(firstAttempt);
         Memory active = memory(20L, "event", null, "重试测试记忆", "active", 1L);
-        when(memoryRepository.findMemoryByIdAndUserId(20L, USER_ID)).thenReturn(Optional.of(active));
+        when(memoryRepository.findByIdAndUserId(20L, USER_ID)).thenReturn(Optional.of(active));
         when(embeddingClient.embedDocument(active.content()))
                 .thenThrow(new IllegalStateException("Ollama embed down"));
 
@@ -115,11 +120,11 @@ class MemoryIndexWorkerTest {
 
     @Test
     void recoversRunningTasksOnStartup() {
-        when(taskRepository.restartTasks(USER_ID)).thenReturn(2);
+        when(taskRepository.resetRunningTasksToPending(USER_ID)).thenReturn(2);
 
         worker.recover();
 
-        verify(taskRepository).restartTasks(USER_ID);
+        verify(taskRepository).resetRunningTasksToPending(USER_ID);
     }
 
     @Test

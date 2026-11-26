@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * 通过UUID实现防重机制
  */
-public record ConversationChatInput(
+public record ConversationChatDTO(
         @NotNull(message = "requestId不能为空")
         UUID requestId,
         @NotBlank(message = "消息不能为空")

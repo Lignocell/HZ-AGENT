@@ -4,7 +4,7 @@ import com.hzagent.application.chat.ContextAssembler;
 import com.hzagent.application.chat.ContextInputTooLongException;
 import com.hzagent.application.model.ModelMessage;
 import com.hzagent.domain.conversation.ConversationTurn;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;

@@ -1,12 +1,12 @@
 package com.hzagent.api.memory;
 
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 
-public record MemoryView(Long id, String type, String memoryKey,
+public record MemoryVO(Long id, String type, String memoryKey,
                          String memoryValue, String content, String origin,
                          String status, Long version, Long sourceMessageId,
                          String evidence, Instant createdAt, Instant updatedAt) {
@@ -18,14 +18,14 @@ public record MemoryView(Long id, String type, String memoryKey,
             "preference.beverage", "饮品偏好"
     );
 
-    public static MemoryView from(Memory memory) {
+    public static MemoryVO from(Memory memory) {
         //区分是事件还是画像/偏好
         boolean event = "event".equals(memory.type());
         //作为固定画像或偏好的值
         String memoryValue = event ? null : memory.content();
         String displayContent = event ? memory.content() : FIELD_LABELS.get(memory.memoryKey()) + ":" + memory.content();
         String origin = memory.sourceMessageId() == null ? "manual" : "extracted";
-        return new MemoryView(
+        return new MemoryVO(
                 memory.id(),
                 memory.type(),
                 memory.memoryKey(),

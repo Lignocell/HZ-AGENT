@@ -9,11 +9,11 @@ public class ModelGenerationGate {
     private final Semaphore semaphore = new Semaphore(1);
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-    public boolean generateGate() {
+    public boolean tryAcquire() {
         return semaphore.tryAcquire();
     }
 
-    public void releaseGate() {
+    public void release() {
         semaphore.release();
     }
 }

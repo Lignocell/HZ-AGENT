@@ -15,14 +15,14 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     //第一次打开会话，读取最近的消息
     //limit作为每次读取数量的限制
     @Query("select * from message where conversation_id = :conversationId order by `sequence` desc limit :limit")
-    List<Message> findLatest(
+    List<Message> findLatestByConversationId(
             @Param("conversationId") Long conversationId,
             @Param("limit") int limit
     );
 
     //加载更早的消息记录，读取指定顺序号之前的消息
     @Query("select * from message where conversation_id = :conversationId and `sequence` < :beforeSequence order by `sequence` desc limit :limit")
-    List<Message> findBeforeSequence(
+    List<Message> findByConversationIdBeforeSequence(
             @Param("conversationId") Long conversationId,
             @Param("beforeSequence") Long beforeSequence,
             @Param("limit") int limit
@@ -39,7 +39,7 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     @Modifying
     @Query("update message set content=:content,status='completed',model=:model,error_code=null,completed_at=utc_timestamp(6)" +
             " where conversation_id=:conversationId and request_id=:requestId and role='assistant' and status='generating'")
-    int completeAssistantMessage(
+    int markAssistantMessageCompleted(
             @Param("conversationId") Long conversationId,
             @Param("requestId") String requestId,
             @Param("content") String content,
@@ -50,7 +50,7 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     @Modifying
     @Query("update message set content=:content ,status='failed',error_code=:errorCode,completed_at=utc_timestamp(6)" +
             "where conversation_id=:conversationId and request_id=:requestId and role='assistant' and status='generating'")
-    int failedAssistantMessage(
+    int markAssistantMessageFailed(
             @Param("content") String content,
             @Param("errorCode") String errorCode,
             @Param("conversationId") Long conversationId,
@@ -61,7 +61,7 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     @Modifying
     @Query("update message set content=:content,status='cancelled',error_code=null,completed_at=utc_timestamp(6)" +
             "where conversation_id=:conversationId and request_id=:requestId and role='assistant' and status='generating'")
-    int cancelAssistantMessage(
+    int markAssistantMessageCancelled(
             @Param("conversationId") Long conversationId,
             @Param("requestId") String requestId,
             @Param("content") String content
@@ -71,7 +71,7 @@ public interface MessageRepository extends CrudRepository<Message, Long> {
     @Modifying
     @Query("update message set status ='interrupted',error_code='APPLICATION_RESTARTED' ,completed_at=utc_timestamp(6)" +
             "where role='assistant' and status='generating'")
-    int interruptedAssistantMessage();
+    int markGeneratingAssistantMessagesInterrupted();
 
     /**
      * 读取指定顺序号之前，最近若干轮成功完成的对话。

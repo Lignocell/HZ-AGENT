@@ -1,8 +1,8 @@
 
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.extraction;
 
 import com.hzagent.application.model.*;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.springframework.core.io.ClassPathResource;
@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import com.hzagent.application.memory.MemoryDraft;
+import com.hzagent.application.memory.MemoryService;
 
 /**
  * 提取
@@ -113,7 +115,7 @@ public class MemoryExtractionService {
     }
 
     private ModelGenerationResult generate(ModelGenerationInput input) {
-        if (!modelGate.generateGate()) {
+        if (!modelGate.tryAcquire()) {
             throw new ModelBusyException("模型正在处理其他请求，请稍后重试");
         }
         GenerationCancellation cancellation = new GenerationCancellation();
@@ -141,7 +143,7 @@ public class MemoryExtractionService {
             if (timeoutTask != null) {
                 timeoutTask.cancel(false);
             }
-            modelGate.releaseGate();
+            modelGate.release();
         }
     }
 

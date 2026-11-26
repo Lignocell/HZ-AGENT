@@ -1,10 +1,10 @@
 package com.hzagent.infrastructure.qdrant;
 
 
-import com.hzagent.application.memory.EmbeddingClient;
-import com.hzagent.application.memory.MemorySearchHit;
-import com.hzagent.application.memory.MemoryVectorRecord;
-import com.hzagent.application.memory.MemoryVectorStore;
+import com.hzagent.application.memory.vector.EmbeddingClient;
+import com.hzagent.application.memory.vector.MemorySearchHit;
+import com.hzagent.application.memory.vector.MemoryVectorRecord;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.QdrantGrpcClient;
 import io.qdrant.client.grpc.Collections;

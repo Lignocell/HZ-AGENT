@@ -1,4 +1,4 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.vector;
 
 import java.util.List;
 

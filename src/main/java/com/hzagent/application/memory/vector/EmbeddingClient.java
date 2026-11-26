@@ -1,4 +1,4 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.vector;
 
 public interface EmbeddingClient {
     //存记忆时调用

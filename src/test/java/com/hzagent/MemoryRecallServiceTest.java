@@ -1,10 +1,10 @@
 package com.hzagent;
 
 import com.hzagent.application.memory.*;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
@@ -14,6 +14,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.hzagent.application.memory.vector.EmbeddingClient;
+import com.hzagent.application.memory.vector.MemoryRecallService;
+import com.hzagent.application.memory.vector.MemorySearchHit;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
 
 class MemoryRecallServiceTest {
 

@@ -1,6 +1,6 @@
-package com.hzagent.infrastructure.database.conversation;
+package com.hzagent.infrastructure.database.memory;
 
-import com.hzagent.domain.conversation.MemoryIndexTask;
+import com.hzagent.domain.memory.MemoryIndexTask;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -21,7 +21,7 @@ public interface MemoryIndexTaskRepository extends CrudRepository<MemoryIndexTas
     @Query("insert ignore into memory_index_task (user_id,memory_id,memory_version,status,retry_count,interval_time) " +
             "select m.user_id,m.id,m.version,'pending',0,0 " +
             "from memory m join message s on s.id=m.source_message_id where m.user_id=:userId and s.conversation_id=:conversationId and m.status='deleted'")
-    void enqueueByDeletedConversation(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+    void enqueueForDeletedConversation(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
     //查询一条等待时间已到的任务
     @Query("select * from memory_index_task where user_id = :userId and status = 'pending' and " +
@@ -54,5 +54,5 @@ public interface MemoryIndexTaskRepository extends CrudRepository<MemoryIndexTas
     //系统重启后，将遗留的running任务重置回pending
     @Modifying
     @Query("update memory_index_task set status = 'pending', error_code = 'APPLICATION_RESTARTED' where user_id = :userId and status = 'running'")
-    int restartTasks(@Param("userId") Long userId);
+    int resetRunningTasksToPending(@Param("userId") Long userId);
 }

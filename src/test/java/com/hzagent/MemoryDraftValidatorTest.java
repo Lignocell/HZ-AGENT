@@ -1,8 +1,8 @@
 package com.hzagent;
 
 import com.hzagent.application.memory.MemoryDraft;
-import com.hzagent.application.memory.MemoryDraftValidator;
-import com.hzagent.application.memory.MemoryExtractionResult;
+import com.hzagent.application.memory.extraction.MemoryDraftValidator;
+import com.hzagent.application.memory.extraction.MemoryExtractionResult;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 

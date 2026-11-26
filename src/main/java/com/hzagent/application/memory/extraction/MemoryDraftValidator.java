@@ -1,4 +1,4 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.extraction;
 
 import org.springframework.stereotype.Component;
 
@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.hzagent.application.memory.MemoryDraft;
+import com.hzagent.application.memory.MemoryRules;
 
 /**
  * 对于草稿的验证，也就是对于用户信息的格式要求

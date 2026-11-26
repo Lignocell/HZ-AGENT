@@ -4,18 +4,18 @@ import com.hzagent.application.chat.ChatService;
 import com.hzagent.application.chat.ConversationGenerationException;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
-import com.hzagent.application.memory.EmbeddingClient;
-import com.hzagent.application.memory.MemoryExtractionService;
-import com.hzagent.application.memory.MemorySearchHit;
+import com.hzagent.application.memory.vector.EmbeddingClient;
+import com.hzagent.application.memory.extraction.MemoryExtractionService;
+import com.hzagent.application.memory.vector.MemorySearchHit;
 import com.hzagent.application.memory.MemoryService;
 import com.hzagent.application.memory.MemorySettingService;
-import com.hzagent.application.memory.MemoryVectorRecord;
-import com.hzagent.application.memory.MemoryVectorStore;
+import com.hzagent.application.memory.vector.MemoryVectorRecord;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
 import com.hzagent.application.model.ModelBusyException;
 import com.hzagent.application.model.ModelGenerationGate;
 import com.hzagent.application.model.ModelGenerationResult;
 import com.hzagent.domain.conversation.Conversation;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -110,8 +110,8 @@ class PerformanceBenchmarkTest {
         cleanupStaleBenchData();
         // 等待可能正在收尾的遗留后台任务释放门禁
         for (int w = 0; w < 30; w++) {
-            if (generationGate.generateGate()) {
-                generationGate.releaseGate();
+            if (generationGate.tryAcquire()) {
+                generationGate.release();
                 break;
             }
             Thread.sleep(500);
@@ -324,8 +324,8 @@ class PerformanceBenchmarkTest {
                     ConversationGenerationException ex = future.get(15, TimeUnit.SECONDS);
                     long cleanupMs = (System.nanoTime() - cancelRequestedAt.get()) / 1_000_000;
                     assertEquals("GENERATION_CANCELLED", ex.code());
-                    assertTrue(generationGate.generateGate(), "取消后并发门禁应已立即释放");
-                    generationGate.releaseGate();
+                    assertTrue(generationGate.tryAcquire(), "取消后并发门禁应已立即释放");
+                    generationGate.release();
                     cancelCleanupSamplesMs.add(cleanupMs);
                 }
             } finally {
@@ -480,10 +480,10 @@ class PerformanceBenchmarkTest {
                 }
         );
         long totalMs = (System.nanoTime() - start) / 1_000_000;
-        double loadMs = result.loadDurations() == null ? -1.0 : result.loadDurations() / 1_000_000.0;
-        double evalMs = result.generationDurationTime() == null ? -1.0 : result.generationDurationTime() / 1_000_000.0;
-        double tokPerSec = (result.outputTokens() != null && result.generationDurationTime() != null && result.generationDurationTime() > 0)
-                ? result.outputTokens() / (result.generationDurationTime() / 1_000_000_000.0)
+        double loadMs = result.loadDurationNanos() == null ? -1.0 : result.loadDurationNanos() / 1_000_000.0;
+        double evalMs = result.generationDurationNanos() == null ? -1.0 : result.generationDurationNanos() / 1_000_000.0;
+        double tokPerSec = (result.outputTokens() != null && result.generationDurationNanos() != null && result.generationDurationNanos() > 0)
+                ? result.outputTokens() / (result.generationDurationNanos() / 1_000_000_000.0)
                 : -1.0;
 
         return new Sample(

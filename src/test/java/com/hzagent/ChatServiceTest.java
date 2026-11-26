@@ -6,7 +6,7 @@ import com.hzagent.application.chat.ConversationGenerationException;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
-import com.hzagent.application.memory.MemoryRecallService;
+import com.hzagent.application.memory.vector.MemoryRecallService;
 import com.hzagent.application.model.GenerationCancellation;
 import com.hzagent.application.model.GenerationCancelledException;
 import com.hzagent.application.model.ModelGenerationGate;
@@ -306,8 +306,8 @@ class ChatServiceTest {
     }
 
     private void assertGateReleased() {
-        assertTrue(gate.generateGate(), "异常或结束后并发门禁名额必须释放");
-        gate.releaseGate();
+        assertTrue(gate.tryAcquire(), "异常或结束后并发门禁名额必须释放");
+        gate.release();
     }
 
     private abstract static class StubTextGenerationClient implements TextGenerationClient {

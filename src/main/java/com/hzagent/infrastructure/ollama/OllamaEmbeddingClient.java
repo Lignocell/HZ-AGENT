@@ -1,6 +1,6 @@
 package com.hzagent.infrastructure.ollama;
 
-import com.hzagent.application.memory.EmbeddingClient;
+import com.hzagent.application.memory.vector.EmbeddingClient;
 import com.hzagent.application.model.ModelInvocationException;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;

@@ -1,4 +1,4 @@
-package com.hzagent.domain.conversation;
+package com.hzagent.domain.memory;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.ReadOnlyProperty;
@@ -6,16 +6,21 @@ import org.springframework.data.relational.core.mapping.Table;
 
 import java.time.LocalDateTime;
 
-@Table("memory_extraction_task")
-public record MemoryExtractionTask(
+@Table("memory")
+public record Memory(
         @Id Long id,
         Long userId,
+        String type,
+        String memoryKey,
+        String content,
         Long sourceMessageId,
+        String evidence,
         String status,
-        Integer retryCount,
-        Integer intervalTime,
-        String errorCode,
+        Long version,
+
         @ReadOnlyProperty LocalDateTime createdAt,
-        @ReadOnlyProperty LocalDateTime updatedAt
+        @ReadOnlyProperty LocalDateTime updatedAt,
+        @ReadOnlyProperty String activeKey,
+        @ReadOnlyProperty String activeEventFingerprint
 ) {
 }

@@ -1,4 +1,4 @@
-package com.hzagent.domain.conversation;
+package com.hzagent.domain.memory;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.ReadOnlyProperty;

@@ -1,8 +1,9 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.extraction;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
+import com.hzagent.application.memory.MemoryDraft;
 
 public record MemoryExtractionResult(
         @JsonProperty("candidates")

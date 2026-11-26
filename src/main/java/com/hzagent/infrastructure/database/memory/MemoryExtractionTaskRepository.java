@@ -1,6 +1,6 @@
-package com.hzagent.infrastructure.database.conversation;
+package com.hzagent.infrastructure.database.memory;
 
-import com.hzagent.domain.conversation.MemoryExtractionTask;
+import com.hzagent.domain.memory.MemoryExtractionTask;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -15,7 +15,7 @@ public interface MemoryExtractionTaskRepository extends CrudRepository<MemoryExt
     @Modifying
     @Query("update memory_extraction_task t join message m on m.id=t.source_message_id " +
             "set t.status='cancelled',t.error_code=NULL where t.user_id =:userId and m.conversation_id=:conversationId and t.status in('pending','running')")
-    void cancelBySourceConversation(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
+    void cancelBySourceConversationId(@Param("conversationId") Long conversationId, @Param("userId") Long userId);
 
     //查询一条等待时间已到的任务
     @Query("select * from memory_extraction_task where user_id=:userId and status ='pending' and " +
@@ -48,7 +48,7 @@ public interface MemoryExtractionTaskRepository extends CrudRepository<MemoryExt
     //运行时系统重启后，状态重置
     @Modifying
     @Query("update memory_extraction_task set status ='pending',error_code='APPLICATION_RESTARTED'where user_id=:userId and status='running'")
-    int restartTasks(@Param("userId") Long userId);
+    int resetRunningTasksToPending(@Param("userId") Long userId);
 
     //统计在队列中还占据的任务
     @Query("select count(*) from memory_extraction_task where user_id=:userId and status in('pending','running')")

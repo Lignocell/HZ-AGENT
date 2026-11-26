@@ -49,11 +49,11 @@ class OllamaTextGenerationClientTest {
         assertEquals(Long.valueOf(2), result.outputTokens());
         assertEquals(
                 Long.valueOf(1_000_000_000L),
-                result.generationDurationTime()
+                result.generationDurationNanos()
         );
         assertEquals(
                 Long.valueOf(250_000_000L),
-                result.loadDurations()
+                result.loadDurationNanos()
         );
     }
 

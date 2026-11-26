@@ -27,7 +27,7 @@ public class MemorySettingController {
 
     //打开开关
     @PatchMapping
-    public Map<String, Boolean> update(@Valid @RequestBody MemorySettingInput input) {
+    public Map<String, Boolean> update(@Valid @RequestBody MemorySettingDTO input) {
         boolean enabled = settingService.setAutoExtraction(input.autoExtraction());
         return Map.of("autoExtraction", enabled);
     }

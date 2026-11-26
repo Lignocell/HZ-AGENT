@@ -1,14 +1,14 @@
 package com.hzagent;
 
-import com.hzagent.application.memory.MemoryConflictionException;
+import com.hzagent.application.memory.MemoryConflictException;
 import com.hzagent.application.memory.MemoryDraft;
 import com.hzagent.application.memory.MemoryService;
 import com.hzagent.domain.conversation.Conversation;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -53,8 +53,8 @@ class MemoryServiceTest {
     void skipsTheSameFactAndLooksItUpByKeyInsteadOfContent() {
         String source = "我是学生";
         prepareSource(source);
-        when(memories.findBySource(USER_ID, SOURCE_ID)).thenReturn(List.of());
-        when(memories.findActiveMemoryByKeyForUpdate(USER_ID, "profile.occupation"))
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID)).thenReturn(List.of());
+        when(memories.findActiveByKeyForUpdate(USER_ID, "profile.occupation"))
                 .thenReturn(Optional.of(memory(
                         22L, "profile", "profile.occupation", "学生", 17L, "active"
                 )));
@@ -64,7 +64,7 @@ class MemoryServiceTest {
         ));
 
         assertTrue(result.isEmpty());
-        verify(memories).findActiveMemoryByKeyForUpdate(USER_ID, "profile.occupation");
+        verify(memories).findActiveByKeyForUpdate(USER_ID, "profile.occupation");
         verify(memories, never()).save(any(Memory.class));
     }
 
@@ -73,7 +73,7 @@ class MemoryServiceTest {
         String content = "计划完成 HZ-AGENT 核心版本";
         String source = "我的目标是" + content;
         prepareSource(source);
-        when(memories.findBySource(USER_ID, SOURCE_ID)).thenReturn(List.of());
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID)).thenReturn(List.of());
         when(memories.findActiveEventByContentForUpdate(USER_ID, content))
                 .thenReturn(Optional.of(memory(
                         27L, "event", null, content, 17L, "active"
@@ -91,8 +91,8 @@ class MemoryServiceTest {
     void skipsADifferentValueWithoutExplicitUpdateIntent() {
         String source = "我的职业是Java后端实习生";
         prepareSource(source);
-        when(memories.findBySource(USER_ID, SOURCE_ID)).thenReturn(List.of());
-        when(memories.findActiveMemoryByKeyForUpdate(USER_ID, "profile.occupation"))
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID)).thenReturn(List.of());
+        when(memories.findActiveByKeyForUpdate(USER_ID, "profile.occupation"))
                 .thenReturn(Optional.of(memory(
                         22L, "profile", "profile.occupation", "学生", 17L, "active"
                 )));
@@ -122,7 +122,7 @@ class MemoryServiceTest {
                 SOURCE_ID, "active"
         );
         prepareExistingFact(current);
-        when(memories.findBySource(USER_ID, SOURCE_ID))
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID))
                 .thenReturn(List.of())
                 .thenReturn(List.of(saved));
         when(memories.markSuperseded(current.id(), USER_ID)).thenReturn(1);
@@ -286,8 +286,8 @@ class MemoryServiceTest {
         DuplicateKeyException failure = new DuplicateKeyException("测试插入冲突");
         when(memories.save(any(Memory.class))).thenThrow(failure);
 
-        MemoryConflictionException exception = assertThrows(
-                MemoryConflictionException.class,
+        MemoryConflictException exception = assertThrows(
+                MemoryConflictException.class,
                 () -> service.saveDraft(SOURCE_ID, List.of(
                         new MemoryDraft(
                                 "preference", "preference.reply_style", "详细", source, true
@@ -327,10 +327,10 @@ class MemoryServiceTest {
         Memory saved = memory(
                 28L, "profile", "profile.name", "小舟", SOURCE_ID, "active"
         );
-        when(memories.findBySource(USER_ID, SOURCE_ID))
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID))
                 .thenReturn(List.of())
                 .thenReturn(List.of(saved));
-        when(memories.findActiveMemoryByKeyForUpdate(USER_ID, "profile.name"))
+        when(memories.findActiveByKeyForUpdate(USER_ID, "profile.name"))
                 .thenReturn(Optional.empty());
         when(memories.save(any(Memory.class))).thenReturn(saved);
 
@@ -357,7 +357,7 @@ class MemoryServiceTest {
     void doesNotRecreateDeletedMemoryFromTheSameSource() {
         String source = "我叫小舟";
         prepareSource(source);
-        when(memories.findBySource(USER_ID, SOURCE_ID)).thenReturn(List.of(
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID)).thenReturn(List.of(
                 memory(28L, "profile", "profile.name", "小舟", SOURCE_ID, "deleted")
         ));
 
@@ -419,8 +419,8 @@ class MemoryServiceTest {
     }
 
     private void prepareExistingFact(Memory current) {
-        when(memories.findBySource(USER_ID, SOURCE_ID)).thenReturn(List.of());
-        when(memories.findActiveMemoryByKeyForUpdate(USER_ID, current.memoryKey()))
+        when(memories.findBySourceMessageIdForUpdate(USER_ID, SOURCE_ID)).thenReturn(List.of());
+        when(memories.findActiveByKeyForUpdate(USER_ID, current.memoryKey()))
                 .thenReturn(Optional.of(current));
     }
 

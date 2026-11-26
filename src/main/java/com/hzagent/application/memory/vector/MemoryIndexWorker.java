@@ -1,9 +1,9 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.vector;
 
 
-import com.hzagent.domain.conversation.Memory;
-import com.hzagent.domain.conversation.MemoryIndexTask;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.domain.memory.Memory;
+import com.hzagent.domain.memory.MemoryIndexTask;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +31,7 @@ public class MemoryIndexWorker {
 
     @Scheduled(fixedDelay = 1000, scheduler = "memoryIndexScheduler")
     public void runNext() {
-        Optional<MemoryIndexTask> due = taskService.checkTasksTime();
+        Optional<MemoryIndexTask> due = taskService.claimNextReadyTask();
         if (due.isEmpty()) {
             return;
         }
@@ -49,7 +49,7 @@ public class MemoryIndexWorker {
 
     //根据MySQL的状态来确定是否写入Qdrant
     private void syncTask(MemoryIndexTask task) {
-        Optional<Memory> currentOpt = memoryRepository.findMemoryByIdAndUserId(task.memoryId(), task.userId());
+        Optional<Memory> currentOpt = memoryRepository.findByIdAndUserId(task.memoryId(), task.userId());
         //如果MySQL是空的
         if (currentOpt.isEmpty()) {
             vectorStore.ensureCollection();
@@ -82,7 +82,7 @@ public class MemoryIndexWorker {
 
     @PostConstruct
     public void recover() {
-        int recovered = taskService.restartTasks();
+        int recovered = taskService.recoverInterruptedTasks();
         log.info("Recovered unfinished memory index tasks: count={}", recovered);
     }
 

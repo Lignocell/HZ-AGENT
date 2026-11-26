@@ -2,7 +2,7 @@ package com.hzagent.application.chat;
 
 import com.hzagent.application.model.ModelMessage;
 import com.hzagent.domain.conversation.ConversationTurn;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

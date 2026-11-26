@@ -48,9 +48,9 @@ public class ConversationController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ConversationView create(@Valid @RequestBody CreateConversationInput request) {
+    public ConversationVO create(@Valid @RequestBody CreateConversationDTO request) {
         Conversation conversation = conversationService.createConversation(request.title().strip());
-        return new ConversationView(
+        return new ConversationVO(
                 conversation.id(),
                 conversation.title(),
                 conversation.createdAt().toInstant(ZoneOffset.UTC),
@@ -59,7 +59,7 @@ public class ConversationController {
     }
 
     @GetMapping
-    public List<ConversationView> list(
+    public List<ConversationVO> list(
             @RequestParam(name = "page", defaultValue = "0")
             @Min(value = 0, message = "page不能小于0")
             int page,
@@ -70,7 +70,7 @@ public class ConversationController {
             int size
     ) {
         return conversationService.listConversations(page, size).stream()
-                .map(conversation -> new ConversationView(
+                .map(conversation -> new ConversationVO(
                         conversation.id(),
                         conversation.title(),
                         conversation.createdAt().toInstant(ZoneOffset.UTC),
@@ -95,7 +95,7 @@ public class ConversationController {
     }
 
     @GetMapping("/{id}/messages")
-    public List<ConversationMessageView> Messages(
+    public List<ConversationMessageVO> Messages(
             @PathVariable("id")
             @Min(value = 1, message = "会话编号必须大于0")
             Long id,
@@ -112,7 +112,7 @@ public class ConversationController {
         List<Message> messages = conversationService.listMessages(id, beforeSequence, limit)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "会话不存在"));
 
-        return messages.stream().map(message -> new ConversationMessageView(
+        return messages.stream().map(message -> new ConversationMessageVO(
                 message.id(),
                 message.conversationId(),
                 message.sequence(),
@@ -146,7 +146,7 @@ public class ConversationController {
             @PathVariable("id")
             @Min(value = 1, message = "会话编号必须大于0")
             Long id,
-            @Valid @RequestBody ConversationChatInput input,
+            @Valid @RequestBody ConversationChatDTO input,
             HttpServletResponse response) {
         //设置响应头
         response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);

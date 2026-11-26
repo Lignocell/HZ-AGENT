@@ -2,7 +2,7 @@ package com.hzagent.api.conversation;
 
 import java.time.Instant;
 
-public record ConversationView(
+public record ConversationVO(
         Long id,
         String title,
         Instant createdAt,

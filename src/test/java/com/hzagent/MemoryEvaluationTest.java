@@ -1,11 +1,11 @@
 package com.hzagent;
 
-import com.hzagent.application.memory.EmbeddingClient;
+import com.hzagent.application.memory.vector.EmbeddingClient;
 import com.hzagent.application.memory.MemoryDraft;
-import com.hzagent.application.memory.MemoryExtractionService;
-import com.hzagent.application.memory.MemorySearchHit;
-import com.hzagent.application.memory.MemoryVectorRecord;
-import com.hzagent.application.memory.MemoryVectorStore;
+import com.hzagent.application.memory.extraction.MemoryExtractionService;
+import com.hzagent.application.memory.vector.MemorySearchHit;
+import com.hzagent.application.memory.vector.MemoryVectorRecord;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;

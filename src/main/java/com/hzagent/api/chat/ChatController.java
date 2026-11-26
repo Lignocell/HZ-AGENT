@@ -32,13 +32,13 @@ public class ChatController {
     }
 
     @PostMapping
-    public ChatReply chat(@Valid @RequestBody ChatInput chatRequest) {
+    public ChatVO chat(@Valid @RequestBody ChatDTO chatRequest) {
         String reply = chatService.chat(chatRequest.message());
-        return new ChatReply(reply);
+        return new ChatVO(reply);
     }
 
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public StreamingResponseBody stream(@Valid @RequestBody ChatInput chatRequest) {
+    public StreamingResponseBody stream(@Valid @RequestBody ChatDTO chatRequest) {
         //outputStream表示通往浏览器的通道
         return outputStream -> {
             try {

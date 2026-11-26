@@ -3,7 +3,7 @@ package com.hzagent.api.memory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-public record CreateMemoryInput(
+public record CreateMemoryDTO(
         @NotBlank(message = "记忆类型不能为空")
         @Size(max = 16)
         String type,

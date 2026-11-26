@@ -41,7 +41,7 @@ public interface ConversationRepository extends CrudRepository<Conversation, Lon
     @Modifying
     @Query("update conversation set next_sequence=next_sequence+2 , updated_at=utc_timestamp(6) " +  //6表示小数位数
             "where id=:conversationId and user_id=:userId and deleted=false and next_sequence=:expectedSequence")
-    int advancedNextSequenceByTwo(
+    int advanceNextSequenceByTwo(
             @Param("conversationId") Long conversationId,
             @Param("userId") Long userId,
             @Param("expectedSequence") Long expectedSequence
@@ -50,7 +50,7 @@ public interface ConversationRepository extends CrudRepository<Conversation, Lon
     //AI生成完成后更新时间
     @Modifying
     @Query("update conversation set updated_at=utc_timestamp(6) where id=:conversationId and user_id=:userId and deleted=false")
-    int updateTimeAt(
+    int touchUpdatedAt(
             @Param("conversationId") Long conversationId,
             @Param("userId") Long userId
     );

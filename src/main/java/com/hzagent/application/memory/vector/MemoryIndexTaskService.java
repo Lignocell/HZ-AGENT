@@ -1,8 +1,8 @@
-package com.hzagent.application.memory;
+package com.hzagent.application.memory.vector;
 
 
-import com.hzagent.domain.conversation.MemoryIndexTask;
-import com.hzagent.infrastructure.database.conversation.MemoryIndexTaskRepository;
+import com.hzagent.domain.memory.MemoryIndexTask;
+import com.hzagent.infrastructure.database.memory.MemoryIndexTaskRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +22,7 @@ public class MemoryIndexTaskService {
 
     //进入任务列后将任务状态置为running
     @Transactional
-    public Optional<MemoryIndexTask> checkTasksTime() {
+    public Optional<MemoryIndexTask> claimNextReadyTask() {
         Optional<MemoryIndexTask> ready = memoryIndexTaskRepository.findNextReady(LOCAL_USER_ID);
         if (ready.isEmpty()) {
             return Optional.empty();
@@ -54,7 +54,7 @@ public class MemoryIndexTaskService {
     }
 
     @Transactional
-    public int restartTasks() {
-        return memoryIndexTaskRepository.restartTasks(LOCAL_USER_ID);
+    public int recoverInterruptedTasks() {
+        return memoryIndexTaskRepository.resetRunningTasksToPending(LOCAL_USER_ID);
     }
 }

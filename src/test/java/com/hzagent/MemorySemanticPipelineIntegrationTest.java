@@ -1,10 +1,10 @@
 package com.hzagent;
 
-import com.hzagent.application.memory.MemoryIndexWorker;
-import com.hzagent.application.memory.MemoryRecallService;
+import com.hzagent.application.memory.vector.MemoryIndexWorker;
+import com.hzagent.application.memory.vector.MemoryRecallService;
 import com.hzagent.application.memory.MemoryService;
-import com.hzagent.application.memory.MemoryVectorStore;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.application.memory.vector.MemoryVectorStore;
+import com.hzagent.domain.memory.Memory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

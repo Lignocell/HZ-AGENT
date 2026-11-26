@@ -3,11 +3,11 @@ package com.hzagent.application.chat;
 import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.application.conversation.GenerationCompletionResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult;
-import com.hzagent.application.memory.MemoryRecallService;
+import com.hzagent.application.memory.vector.MemoryRecallService;
 import com.hzagent.application.model.*;
 
 import com.hzagent.domain.conversation.ConversationTurn;
-import com.hzagent.domain.conversation.Memory;
+import com.hzagent.domain.memory.Memory;
 import com.hzagent.domain.conversation.Message;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,7 +90,7 @@ public class ChatService {
 
     //门禁执行方法
     private <T> T executeGeneration(String mode, String requestId, Supplier<T> generation) {  //返回结果为T，适应流式返回
-        if (!generateGate.generateGate()) {  //这里采用立即返回，后续可以考虑加入队列等并发限制。
+        if (!generateGate.tryAcquire()) {  //这里采用立即返回，后续可以考虑加入队列等并发限制。
             log.warn("Model generation rejected: requestId={}, mode={}, reason=busy", requestId, mode);
             throw new ConversationGenerationException("MODEL_BUSY", "模型正在生成其他回答，请稍后重试", false, null);
         }
@@ -109,8 +109,8 @@ public class ChatService {
                         modelResult.finishReason(),
                         modelResult.inputTokens(),
                         modelResult.outputTokens(),
-                        modelResult.generationDurationTime(),
-                        modelResult.loadDurations()
+                        modelResult.generationDurationNanos(),
+                        modelResult.loadDurationNanos()
                 );
             }
 
@@ -133,7 +133,7 @@ public class ChatService {
             );
             throw exception;
         } finally {
-            generateGate.releaseGate();
+            generateGate.release();
         }
     }
 

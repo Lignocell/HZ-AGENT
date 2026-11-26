@@ -1,7 +1,7 @@
 package com.hzagent;
 
-import com.hzagent.domain.conversation.Memory;
-import com.hzagent.infrastructure.database.conversation.MemoryRepository;
+import com.hzagent.domain.memory.Memory;
+import com.hzagent.infrastructure.database.memory.MemoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,7 +57,7 @@ class MemoryRepositoryTest {
         assertNull(memory.activeEventFingerprint());
 
         Memory active = memoryRepository
-                .findActiveMemoryByKey(testUserId, "profile.name")
+                .findActiveByKey(testUserId, "profile.name")
                 .orElseThrow();
 
         assertEquals(memory.id(), active.id());
@@ -65,7 +65,7 @@ class MemoryRepositoryTest {
 
         // 不能通过另一个用户的身份读取这条记忆。
         assertTrue(memoryRepository
-                .findMemoryByIdAndUserId(memory.id(), 2L)
+                .findByIdAndUserId(memory.id(), 2L)
                 .isEmpty());
     }
 
@@ -108,11 +108,11 @@ class MemoryRepositoryTest {
         );
 
         Memory oldFirst = memoryRepository
-                .findMemoryByIdAndUserId(first.id(), testUserId)
+                .findByIdAndUserId(first.id(), testUserId)
                 .orElseThrow();
 
         Memory oldSecond = memoryRepository
-                .findMemoryByIdAndUserId(second.id(), testUserId)
+                .findByIdAndUserId(second.id(), testUserId)
                 .orElseThrow();
 
         // 状态改变后，数据库自动把旧记录的 active_key 改为 NULL。
@@ -124,14 +124,14 @@ class MemoryRepositoryTest {
         assertEquals(
                 current.id(),
                 memoryRepository
-                        .findActiveMemoryByKey(testUserId, "profile.name")
+                        .findActiveByKey(testUserId, "profile.name")
                         .orElseThrow()
                         .id()
         );
 
         assertEquals(
                 3,
-                memoryRepository.findMemoryByUserId(testUserId).size()
+                memoryRepository.findByUserId(testUserId).size()
         );
     }
 
@@ -156,7 +156,7 @@ class MemoryRepositoryTest {
                 """, event.id());
 
         Memory old = memoryRepository
-                .findMemoryByIdAndUserId(event.id(), testUserId)
+                .findByIdAndUserId(event.id(), testUserId)
                 .orElseThrow();
 
         assertNull(old.activeEventFingerprint());
@@ -207,7 +207,7 @@ class MemoryRepositoryTest {
 
         // 重新读取数据库生成的时间和生成列。
         return memoryRepository
-                .findMemoryByIdAndUserId(saved.id(), testUserId)
+                .findByIdAndUserId(saved.id(), testUserId)
                 .orElseThrow();
     }
 

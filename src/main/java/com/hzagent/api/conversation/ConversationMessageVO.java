@@ -3,7 +3,7 @@ package com.hzagent.api.conversation;
 
 import java.time.Instant;
 
-public record ConversationMessageView(
+public record ConversationMessageVO(
         Long id,
         Long conversationId,
         Long sequence,
