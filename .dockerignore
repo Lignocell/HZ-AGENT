@@ -1,0 +1,11 @@
+# 不打包构建产物与本地环境文件（防止 .env 里的真实密码进入镜像）
+.git
+.idea
+.vscode
+.env
+*.log
+target/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
