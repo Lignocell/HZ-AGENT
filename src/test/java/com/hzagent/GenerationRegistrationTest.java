@@ -10,6 +10,7 @@ import com.hzagent.domain.conversation.ConversationTurn;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
 import com.hzagent.infrastructure.database.conversation.MessageRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @SpringBootTest(properties = "chat.recover-on-startup=false")
 @Transactional
 class GenerationRegistrationTest {

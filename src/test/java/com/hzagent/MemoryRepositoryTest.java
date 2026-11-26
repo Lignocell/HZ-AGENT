@@ -3,6 +3,7 @@ package com.hzagent;
 import com.hzagent.domain.conversation.Memory;
 import com.hzagent.infrastructure.database.conversation.MemoryRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @SpringBootTest(properties = "chat.recover-on-startup=false")
 @Transactional
 class MemoryRepositoryTest {

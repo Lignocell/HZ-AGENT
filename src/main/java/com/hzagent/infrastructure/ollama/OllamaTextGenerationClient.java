@@ -21,6 +21,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +41,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
     private static final int MAX_REPLY_UTF8_BYTES = 60_000;
 
     private static final Logger log = LoggerFactory.getLogger(OllamaTextGenerationClient.class);
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     private final RestClient restClient;
     private final OllamaProperties properties;
@@ -85,7 +86,8 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
                     model,
                     response.promptEvalCount(),
                     response.evalCount(),
-                    response.evalDuration()
+                    response.evalDuration(),
+                    response.loadDuration()
             );
         } catch (RestClientException exception) {
             throw new ModelInvocationException(
@@ -187,6 +189,7 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
             @JsonProperty("prompt_eval_count") Long promptEvalCount,  //输入消耗Token数
             @JsonProperty("eval_count") Long evalCount,  //生成消耗Token数
             @JsonProperty("eval_duration") Long evalDuration,
+            @JsonProperty("load_duration") Long loadDuration,  //AI模型加载耗时
             String error
 
     ) {
@@ -198,7 +201,8 @@ public class OllamaTextGenerationClient implements TextGenerationClient {
         return new ModelGenerationResult(content, finishReason, model,
                 response.promptEvalCount(),
                 response.evalCount(),
-                response.evalDuration()
+                response.evalDuration(),
+                response.loadDuration()
         );
     }
 

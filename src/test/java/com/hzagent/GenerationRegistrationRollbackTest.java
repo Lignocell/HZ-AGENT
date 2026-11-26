@@ -4,6 +4,7 @@ import com.hzagent.application.conversation.ConversationService;
 import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.domain.conversation.Message;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @SpringBootTest(properties = "chat.recover-on-startup=false")
 @Import(GenerationRegistrationRollbackTest.FailureConfig.class)
 class GenerationRegistrationRollbackTest {

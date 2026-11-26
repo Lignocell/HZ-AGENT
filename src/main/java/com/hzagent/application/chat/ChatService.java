@@ -103,13 +103,14 @@ public class ChatService {
             if (result instanceof ModelGenerationResult modelResult) {  //判断result是否是ModelGenerationResult类
                 log.info(
                         "Model stats: requestId={}, model={}, finishReason={}, "
-                                + "inputTokens={}, outputTokens={}, generationDurationNanos={}",
+                                + "inputTokens={}, outputTokens={}, generationDurationNanos={},loadDurationNanos={}",
                         requestId,
                         modelResult.model(),
                         modelResult.finishReason(),
                         modelResult.inputTokens(),
                         modelResult.outputTokens(),
-                        modelResult.generationDurationTime()
+                        modelResult.generationDurationTime(),
+                        modelResult.loadDurations()
                 );
             }
 
@@ -168,6 +169,11 @@ public class ChatService {
                             throw new ConversationGenerationException
                                     (registration.status().name(), "请求未被接受" + registration.status(), false, null);  //将枚举名称转化为错误码
                         }
+                        long conversationStartedAt = System.nanoTime();
+                        //从conversationStartAt到AI开始回复之间的时间
+                        long[] firstChunkMs = {-1L};
+                        log.info("Conversation generation accepted: requestId={}, conversationId={}, userMessageId={}, assistantMessageId={}",
+                                requestId, conversationId, registration.userMessage().id(), registration.assistantMessage().id());
                         //创建空的文字缓冲，防止模型调用中途失败不返回完整结果
                         StringBuilder partialContent = new StringBuilder();
 
@@ -195,6 +201,9 @@ public class ChatService {
                             //查询和组装期间也可能发生取消
                             task.cancellation.throwIfCancelled();
                             result = chatModelClient.streamMessage(input, chunk -> {
+                                if (firstChunkMs[0] < 0 && chunk != null && !chunk.isEmpty()) {
+                                    firstChunkMs[0] = elapsedMillis(conversationStartedAt);
+                                }
                                 partialContent.append(chunk);
                                 onChunk.accept(chunk);
                             }, task.cancellation);
@@ -242,6 +251,8 @@ public class ChatService {
                             throw new ConversationGenerationException
                                     ("GENERATION_STATE_CONFLICT", "无法保存本次结果，请刷新历史确认最终状态", false, null);
                         }
+                        log.info("Conversation generation saved: requestId={}, conversationId={}, assistantMessageId={}, firstChunkMs={}, totalMs={}",
+                                requestId, conversationId, registration.assistantMessage().id(), firstChunkMs[0], elapsedMillis(conversationStartedAt));
                         return result;
                     }
             );

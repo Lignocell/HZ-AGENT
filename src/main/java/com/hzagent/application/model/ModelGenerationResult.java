@@ -9,6 +9,10 @@ public record ModelGenerationResult(
         String model,
         Long inputTokens,
         Long outputTokens,
-        Long generationDurationTime  //耗时
+        Long generationDurationTime, //耗时
+        Long loadDurations
 ) {
+    public ModelGenerationResult(String content, String finishReason, String model, Long inputTokens, Long outputTokens, Long generationDurationTime) {
+        this(content, finishReason, model, inputTokens, outputTokens, generationDurationTime, null);
+    }
 }

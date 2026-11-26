@@ -5,6 +5,7 @@ import com.hzagent.application.conversation.GenerationRegistrationResult;
 import com.hzagent.application.conversation.GenerationRegistrationResult.Status;
 import com.hzagent.domain.conversation.Conversation;
 import com.hzagent.infrastructure.database.conversation.ConversationRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @SpringBootTest(properties = "chat.recover-on-startup=false")
 class GenerationRegistrationConcurrencyTest {
 

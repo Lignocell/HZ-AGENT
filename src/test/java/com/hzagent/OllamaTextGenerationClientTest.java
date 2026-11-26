@@ -29,7 +29,7 @@ class OllamaTextGenerationClientTest {
             """;
 
     private static final String COMPLETED_RESPONSE = """
-            {"model":"test-model","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":12,"eval_count":2,"eval_duration":1000000000}
+            {"model":"test-model","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":12,"eval_count":2,"eval_duration":1000000000,"load_duration":250000000}
             """;
 
     @Test
@@ -50,6 +50,10 @@ class OllamaTextGenerationClientTest {
         assertEquals(
                 Long.valueOf(1_000_000_000L),
                 result.generationDurationTime()
+        );
+        assertEquals(
+                Long.valueOf(250_000_000L),
+                result.loadDurations()
         );
     }
 
@@ -75,6 +79,37 @@ class OllamaTextGenerationClientTest {
         );
 
         assertTrue(exception.getMessage().contains("生成错误"));
+    }
+
+    @Test
+    void rejectsUnreachableServer() throws IOException {
+        int unusedPort;
+        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
+            unusedPort = socket.getLocalPort();
+        }
+
+        OllamaTextGenerationClient client = new OllamaTextGenerationClient(
+                new OllamaProperties("http://127.0.0.1:" + unusedPort, "test-model"),
+                JsonMapper.builder().build()
+        );
+        ModelGenerationInput request = new ModelGenerationInput(
+                List.of(new ModelMessage("user", "测试不可达")),
+                4096,
+                512
+        );
+
+        ModelInvocationException streamError = assertThrows(
+                ModelInvocationException.class,
+                () -> client.streamMessage(request, chunk -> {
+                })
+        );
+        assertNotNull(streamError.getCause());
+
+        ModelInvocationException syncError = assertThrows(
+                ModelInvocationException.class,
+                () -> client.sendMessage(request)
+        );
+        assertNotNull(syncError.getCause());
     }
 
     private ModelInvocationException assertStreamFailure(String suffix) {
